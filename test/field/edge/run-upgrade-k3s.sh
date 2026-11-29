@@ -6,6 +6,11 @@ for REPETITION in $(seq 1 10); do
  for CASE in init-crash pod-network wrong-content incompatible-state tampered untrusted; do
   export REPETITION CASE CASE_OUTPUT=$FIELD_ROOT/results/E2-v2-$PRODUCT-$CASE-$REPETITION
   name=t-E2-v2-$PRODUCT-$CASE-$REPETITION
+  # A reviewed fixture failure (retry.json) continues in its -attemptN directory.
+  if test -f "$CASE_OUTPUT/retry.json"; then
+   CASE_OUTPUT=$(python3 "$FIELD_SCRIPTS/reviewed-retry.py" "$CASE_OUTPUT");export CASE_OUTPUT
+   name=t-${CASE_OUTPUT##*/}
+  fi
   test ! -f "$CASE_OUTPUT/published" || continue
   if test -e "$CASE_OUTPUT"; then printf 'Review interrupted trial: %s\n' "$CASE_OUTPUT" >&2;exit 2;fi
   bash "$FIELD_SCRIPTS/wan-impairment.sh" clean
