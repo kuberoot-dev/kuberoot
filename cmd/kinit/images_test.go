@@ -14,7 +14,9 @@ func TestWithSandboxImage(t *testing.T) {
 	if !strings.HasSuffix(cfg, want) {
 		t.Fatalf("no pinned sandbox image in:\n%s", cfg)
 	}
-	if strings.Count(cfg, "[plugins.'io.containerd.cri.v1.images'") != 1 {
-		t.Fatalf("the images plugin is configured twice:\n%s", cfg)
+	// The registry hosts are a table of their own beside it; a second
+	// pinned_images table would make the file invalid.
+	if strings.Count(cfg, "[plugins.'io.containerd.cri.v1.images'.pinned_images]") != 1 {
+		t.Fatalf("the pinned images are configured twice:\n%s", cfg)
 	}
 }

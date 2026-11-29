@@ -61,6 +61,7 @@ func boot() error {
 	waitForEntropy()
 	cfg := loadCmdline()
 	podNetworkMode = cfg.podNetwork
+	nodeMirrors = cfg.mirrors
 	activeProfile = loadProfileOrRescue()
 	loadModulesAndLock(activeProfile.Spec.Modules)
 	if err := applySysctls(activeProfile.Spec.Sysctls); err != nil {

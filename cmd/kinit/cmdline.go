@@ -24,6 +24,10 @@ type bootConfig struct {
 	// and repoPlainHTTP allows a test registry without TLS.
 	repo, repoKey string
 	repoPlainHTTP bool
+	// mirrors are the registry mirrors of kuberoot.registry-mirror: where
+	// containerd pulls images and, with a mirror for all registries, where
+	// kubepkg takes its repository, charts and package trees from.
+	mirrors registryMirrors
 	// podCIDR and serviceCIDR set the address ranges of a cluster this node runs.
 	podCIDR, serviceCIDR string
 	// podNetwork is how pod traffic crosses between nodes: vxlan (default),
@@ -51,6 +55,9 @@ type bootConfig struct {
 	// and serves it to this node alone (see docs/resource-store.md).
 	storeTape bool
 }
+
+// defaultRepo is the kubepkg repository of kuberoot's packages.
+const defaultRepo = "https://kuberoot-dev.github.io/kubepkg-recipes/index.yaml"
 
 // fleetCenterSelf: the fleet center is reached at the node's own address.
 const fleetCenterSelf = "self"
@@ -97,6 +104,11 @@ func parseCmdline(cmdline string) bootConfig {
 			if v, ok := strings.CutPrefix(f, "kuberoot.distro="); ok {
 				cfg.distro = v
 			}
+			if v, ok := strings.CutPrefix(f, "kuberoot.registry-mirror="); ok {
+				if err := cfg.mirrors.add(v); err != nil {
+					log.Printf("ignoring %v", err)
+				}
+			}
 			if v, ok := strings.CutPrefix(f, "kuberoot.repo="); ok {
 				cfg.repo = v
 			}
@@ -126,7 +138,12 @@ func parseCmdline(cmdline string) bootConfig {
 		cfg.podNetwork = "vxlan"
 	}
 	if cfg.repo == "" {
-		cfg.repo = "https://kuberoot-dev.github.io/kubepkg-recipes/index.yaml"
+		cfg.repo = defaultRepo
+		// A mirror for all registries carries the repository too, where
+		// kubepkg bundle import puts it.
+		if mirror, _ := cfg.mirrors.packageMirror(); mirror != "" {
+			cfg.repo = mirrorIndexURL(mirror, defaultRepo)
+		}
 	}
 	return cfg
 }

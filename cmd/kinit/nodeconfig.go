@@ -99,6 +99,11 @@ state = "/run/containerd"
 [plugins.'io.containerd.cri.v1.runtime']
   device_ownership_from_security_context = true
 
+# Registry hosts: a mirror set with kuberoot.registry-mirror writes a
+# hosts.toml per registry here.
+[plugins.'io.containerd.cri.v1.images'.registry]
+  config_path = "/etc/containerd/certs.d"
+
 [plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.runc]
   runtime_type = "io.containerd.runc.v2"
 
@@ -114,6 +119,9 @@ const cniTemplateLine = `  conf_template = "/etc/cni/kuberoot.conflist.tmpl"
 
 // podNetworkMode is the boot's pod-network setting, for the generators.
 var podNetworkMode = "vxlan"
+
+// nodeMirrors are the boot's registry mirrors, for the generators.
+var nodeMirrors registryMirrors
 
 const cniConfig = `{
   "cniVersion": "1.0.0",
