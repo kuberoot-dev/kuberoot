@@ -9,7 +9,11 @@ def typed(args):print('$ '+shlex.join([str(x) for x in args]),flush=True)
 def gateway(cmd):return subprocess.run([G,cmd],text=True,capture_output=True,timeout=30)
 def network(mode):
  typed(['date','-u']);subprocess.run(['date','-u']);typed(['bash',s/'wan-impairment.sh',mode]);subprocess.run(['bash',str(s/'wan-impairment.sh'),mode],check=True)
-def kube(*args):return subprocess.run(['kubectl','--request-timeout=5s',*args],env=env,text=True,capture_output=True,timeout=8)
+def kube(*args):
+ # A booting API server can accept TCP and stall past --request-timeout;
+ # treat the hung client as an unavailable API, not a fixture crash.
+ try:return subprocess.run(['kubectl','--request-timeout=5s',*args],env=env,text=True,capture_output=True,timeout=8)
+ except subprocess.TimeoutExpired as e:return subprocess.CompletedProcess(e.cmd,124,'','kubectl timed out after 8 seconds')
 try:
  subprocess.run(['bash',str(s/'boot-node.sh'),'1'],env=env,check=True)
  for _ in range(150):
