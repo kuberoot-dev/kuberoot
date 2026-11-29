@@ -365,6 +365,8 @@ var carriedArgs = []string{
 	"kuberoot.nameserver=", "kuberoot.ip=",
 	"kuberoot.pod-cidr=", "kuberoot.service-cidr=", "kuberoot.pod-network=",
 	"kuberoot.distro=", "kuberoot.repo=", "kuberoot.repo-key=",
+	// The mirror is where an offline node gets its images at all.
+	"kuberoot.registry-mirror=",
 	"kuberoot.fleet-center",
 	// The resource store lab's tape is a setting of the cluster store, kept
 	// like the store itself: without it an installed or upgraded control

@@ -210,6 +210,10 @@ spec:
         # Several control planes run the operator; one of them acts.
         - '{{if eq .Store.Kind "etcd"}}--leader-elect{{end}}'
         - '{{if .Boot.RepoPlainHTTP}}--plain-http{{end}}'
+        # kuberoot.registry-mirror for all registries: charts and package
+        # trees come from the mirror only, like the repository itself.
+        - '{{if .Boot.PackageMirror}}--mirror={{.Boot.PackageMirror}}{{end}}'
+        - '{{if .Boot.MirrorPlainHTTP}}--plain-http-registry={{.Boot.MirrorPlainHTTP}}{{end}}'
       # Reads the BMCs, SNMP agents and probes, once for the cluster, and
       # serves their values on the node's port 9790 for VictoriaMetrics.
       - name: kuberoot-devices

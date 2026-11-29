@@ -41,7 +41,11 @@ func renderPackages(cfg bootConfig) error {
 	for _, line := range strings.Split(strings.TrimSpace(key), "\n") {
 		indented.WriteString("      " + line + "\n")
 	}
-	manifest := fmt.Sprintf(packagesTemplate, cfg.repo, indented.String(), activeNet.dnsIP())
+	var plainHTTP string
+	if _, host := cfg.mirrors.packageMirror(); host != "" {
+		plainHTTP = fmt.Sprintf("  plainHTTPRegistries: [%q]\n", host)
+	}
+	manifest := fmt.Sprintf(packagesTemplate, cfg.repo, plainHTTP, indented.String(), activeNet.dnsIP())
 	return os.WriteFile(filepath.Join(generatedAddonsDir, "50-packages.yaml"), []byte(manifest), 0o644)
 }
 
@@ -86,7 +90,7 @@ metadata:
   name: main
 spec:
   url: %s
-  publicKeys:
+%s  publicKeys:
     - |
 %s---
 apiVersion: kubepkg.dev/v1

@@ -500,6 +500,25 @@ The center runs as several replicas: every control plane of a highly available e
 
 What it does not do yet: the center acts on a node as a node admin, so whoever holds the center holds the fleet; the node's own cluster API (pods, `devices`) is not reached through the center, only its node API; and it was tried on four nodes, not thousands.
 
+## Without internet
+
+A node pulls images from public registries and its packages from kubepkg-recipes on GitHub. With `kuberoot.registry-mirror=<url>` on the kernel command line, it takes them from a registry of your own instead, and a node with no internet boots, runs CoreDNS and starts pods:
+
+```text
+kuberoot.registry-mirror=http://10.10.1.254:7788
+```
+
+A mirror for all registries keeps each registry under its own path, the layout `kubepkg bundle import` fills: `registry.k8s.io/pause` is `<mirror>/registry.k8s.io/pause`. kinit then writes a containerd `hosts.toml` for docker.io, registry.k8s.io, ghcr.io and quay.io pointing at the mirror (any other registry goes through `_default`, which asks the mirror for the repository and names the registry in containerd's `ns` parameter), with the registry itself as the fallback while the node is online. The kubepkg operator gets `--mirror` (and `--plain-http-registry` for an `http://` mirror), and the repository becomes the one in the mirror, `oci://<mirror>/kuberoot-dev.github.io/kubepkg-recipes:index/index.yaml`, still checked with the image's key, unless `kuberoot.repo` names another. A mirror may have a path (`https://registry.internal/kubepkg`). `registry=url` mirrors one registry with a plain mirror of it, such as a pull-through cache, for images only: `kuberoot.registry-mirror=docker.io=https://hub-cache.internal,quay.io=https://quay-cache.internal`. The setting carries over to the installed system like the other node settings.
+
+To fill a mirror, bundle the distribution's packages and the images you run, and import them:
+
+```bash
+kubepkg bundle create kuberoot-edge --repo https://kuberoot-dev.github.io/kubepkg-recipes/index.yaml \
+  --public-key kubepkg-recipes.pub -o edge.tar
+kubepkg bundle import edge.tar --public-key kubepkg-recipes.pub --mirror oci://registry.internal:5000 --plain-http
+crane copy registry.k8s.io/pause:3.10 registry.internal:5000/registry.k8s.io/pause:3.10
+```
+
 ## Node API
 
 The state partition, mounted on `/var`, holds the cluster store, the services' logs and the node's own state. kinit keeps 5 % of it, at most 64 MiB, in reserve; a node that boots with the partition full frees the reserve first, so the store and the API start and the API can be used to make room, and lays it out again once there is room. After an I/O error the kernel stops writes to the partition, and the node API says so in `osconfigs` and in the services' logs; on a node whose cluster store is kine there, an admission webhook of the node API then refuses changes to the router's resources at once, saying why, where kine would hold each write until the API server timed it out. Services whose log cannot be opened still start, without a log.

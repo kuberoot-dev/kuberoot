@@ -127,7 +127,7 @@ var generators = map[string]func(roleContext) error{
 			// configuration once the node has its subnet.
 			files["/etc/crio/crio.conf.d/10-kuberoot.conf"] = crioConfig
 			files["/etc/containers/policy.json"] = containersPolicy
-			files["/etc/containers/registries.conf"] = containersRegistries
+			files["/etc/containers/registries.conf"] = containersRegistries + nodeMirrors.criORegistries()
 			// Image pulls stage layers under /var/tmp.
 			dirs = append(dirs, "/var/lib/containers", "/var/lib/crio", "/var/tmp")
 		default:
@@ -136,7 +136,12 @@ var generators = map[string]func(roleContext) error{
 				cfg = strings.Replace(cfg, cniTemplateLine, "", 1)
 			}
 			files["/etc/containerd/config.toml"] = withSandboxImage(cfg, bundledSandboxImage())
-			dirs = append(dirs, "/var/lib/containerd")
+			// Mirrors of an earlier boot are gone with their argument.
+			_ = os.RemoveAll(certsDir)
+			for p, c := range nodeMirrors.containerdHosts() {
+				files[p] = c
+			}
+			dirs = append(dirs, "/var/lib/containerd", certsDir)
 		}
 		if podNetworkMode != "none" {
 			files["/etc/cni/kuberoot.conflist.tmpl"] = strings.Replace(cniConfig, "__MTU__", strconv.Itoa(podMTU(r.node.ip)), 1)
