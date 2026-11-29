@@ -68,8 +68,12 @@ elif a.command=='import-docker':
   spec=manifest[0];config_raw=tar.extractfile(spec['Config']).read();config_obj=json.loads(config_raw)
   config=descriptor(config_raw,'application/vnd.oci.image.config.v1+json',root);layers=[]
   for index,path in enumerate(spec['Layers']):
-   raw=tar.extractfile(path).read();layer=descriptor(raw,'application/vnd.oci.image.layer.v1.tar',root)
-   assert layer['digest']==config_obj['rootfs']['diff_ids'][index], 'Docker archive layer must be uncompressed and match its diffID'
+   raw=tar.extractfile(path).read()
+   # Talos imager writes gzip layers; the diffID always names the uncompressed tar.
+   compressed=raw[:2]==b'\x1f\x8b'
+   plain=__import__('gzip').decompress(raw) if compressed else raw
+   assert 'sha256:'+__import__('hashlib').sha256(plain).hexdigest()==config_obj['rootfs']['diff_ids'][index], 'Docker archive layer must match its diffID'
+   layer=descriptor(raw,'application/vnd.oci.image.layer.v1.tar'+('+gzip' if compressed else ''),root)
    layers.append(layer)
  desc=descriptor({'schemaVersion':2,'mediaType':'application/vnd.oci.image.manifest.v1+json','config':config,'layers':layers},'application/vnd.oci.image.manifest.v1+json',root);finish(root,desc);print(json.dumps(desc))
 else:
