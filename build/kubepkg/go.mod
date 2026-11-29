@@ -4,7 +4,7 @@ module github.com/kuberoot-dev/kuberoot/build/kubepkg
 
 go 1.26.5
 
-require github.com/kuberoot-dev/kubepkg v1.3.2-0.20261126003637-22170c1213a4
+require github.com/kuberoot-dev/kubepkg v1.3.2-0.20261129044355-a04adb21ce77
 
 require (
 	dario.cat/mergo v1.0.1 // indirect
