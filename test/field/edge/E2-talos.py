@@ -31,7 +31,11 @@ def talos(*args,visible=False,timeout=20):
  r=gateway(shlex.join(args),timeout)
  if visible:print(r.stdout+r.stderr,end='',flush=True)
  return r
-def kube(*args):return subprocess.run(['kubectl','--request-timeout=5s',*args],env=env,text=True,capture_output=True,timeout=8)
+def kube(*args):
+ # A booting API server can accept TCP and stall past --request-timeout;
+ # treat the hung client as an unavailable API, not a fixture crash.
+ try:return subprocess.run(['kubectl','--request-timeout=5s',*args],env=env,text=True,capture_output=True,timeout=8)
+ except subprocess.TimeoutExpired as e:return subprocess.CompletedProcess(e.cmd,124,'','kubectl timed out after 8 seconds')
 def snapshot():
  return {kind:talos('get',kind,'-o','yaml').stdout for kind in ['extensions','machinestatus','version']}
 def boot_digest():
