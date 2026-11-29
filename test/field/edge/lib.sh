@@ -2,6 +2,7 @@
 # All runtime paths are in the owned PVC. Never run VM commands on the Mac.
 set -euo pipefail
 export PATH=/work/bin:$PATH TMPDIR=/work/tmp
+export FIELD_UBUNTU_MIRROR=${FIELD_UBUNTU_MIRROR-http://de.archive.ubuntu.com/ubuntu}
 FIELD_ROOT=${FIELD_ROOT:-/work/field-edge}
 FIELD_SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 require_stand() {
