@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real APT trust/integrity and k3s A→B trials with declared lab fault packaging."""
-import argparse,datetime,hashlib,json,os,pathlib,shlex,shutil,subprocess,time
+import argparse,datetime,hashlib,json,os,pathlib,re,shlex,shutil,subprocess,time
 from qmp import command
 from qmp_events import Recorder as EventRecorder
 event_recorder=None
@@ -56,6 +56,14 @@ try:
  source=f'deb [signed-by=/usr/share/keyrings/field-test.gpg] http://10.0.2.2:15007/{a.case} /\n'
  r=dut('sudo tee /etc/apt/sources.list.d/field-test.list >/dev/null',input=source)
  if r.returncode:raise RuntimeError(r.stderr)
+ # Optional official Ubuntu country mirror for the native metadata refresh when
+ # the primary archive is unreachable from the fabric. Same signed archive.
+ mirror=os.environ.get('FIELD_UBUNTU_MIRROR','')
+ if mirror:
+  assert re.fullmatch(r'http://[a-z0-9.-]+\.ubuntu\.com/ubuntu',mirror),mirror
+  r=dut(f"sudo sed -i 's#http://archive.ubuntu.com/ubuntu#{mirror}#g; s#http://security.ubuntu.com/ubuntu#{mirror}#g' /etc/apt/sources.list.d/ubuntu.sources")
+  if r.returncode:raise RuntimeError('could not set Ubuntu mirror: '+r.stderr)
+  metrics['ubuntu_mirror']=mirror
  options='-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/field-test.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0'
  typed(['export','KUBECONFIG='+env['KUBECONFIG']]);typed(['kubectl','-n','field','get','pods']);print(kube('-n','field','get','pods').stdout,flush=True)
  gateway(f'nohup python3 /home/observer/observer.py --http http://10.78.0.11:30080 --append http://10.78.0.11:30081 --kubeconfig /home/observer/kubeconfig --seconds {a.deadline+400} --stop-file /home/observer/{name}.stop --output /home/observer/{name}.jsonl >/home/observer/{name}.log 2>&1 </dev/null &')
