@@ -17,9 +17,16 @@ sha256sum "$B/bin/imager" "$B/assets/"* > "$B/extracted-sha256.txt"
 rm -rf -- "$B/imager-oci/blobs"
 python3 "$FIELD_SCRIPTS/oci-image.py" fetch ghcr.io/siderolabs/installer-base:v1.14.7 "$B/base-oci" > "$B/base-pin.json"
 # Bound helper parallelism to the pod budget, even when tools detect host CPUs.
+# squashfs-tools 4.5 lacks -xattrs-exclude (4.6+); excluding every xattr
+# (pattern .*) is exactly -no-xattrs, so translate only that form.
 cat > "$B/bin/mksquashfs" <<'WRAP'
 #!/bin/bash
-exec /usr/bin/mksquashfs "$@" -processors 2 -mem 256M
+args=()
+while (($#)); do
+ if [[ $1 == -xattrs-exclude && ${2:-} == '.*' ]]; then args+=(-no-xattrs); shift 2; continue; fi
+ args+=("$1"); shift
+done
+exec /usr/bin/mksquashfs "${args[@]}" -processors 2 -mem 256M
 WRAP
 cat > "$B/bin/zstd" <<'WRAP'
 #!/bin/bash
@@ -39,7 +46,7 @@ input:
   initramfs: {path: $B/assets/initramfs.xz}
   sdStub: {path: $B/assets/systemd-stub.efi}
   sdBoot: {path: $B/assets/systemd-boot.efi}
-  baseInstaller: {ociPath: $B/base-oci}
+  baseInstaller: {imageRef: ghcr.io/siderolabs/installer-base:v1.14.7, ociPath: $B/base-oci}
   systemExtensions:
     - ociPath: $B/$mode/oci
 output:

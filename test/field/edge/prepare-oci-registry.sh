@@ -56,8 +56,10 @@ ca=base64.b64encode((tls/'ca.crt').read_bytes()).decode()
 patch={'machine':{'registries':{'config':{f'{ip}:{port}':{'tls':{'ca':ca}} for port in [15005,15006]}}}}
 (out/'talos-registry-patch.json').write_text(json.dumps(patch,indent=2))
 PY
+# skopeo treats every *.key in a cert dir as a client key; trust only the CA.
+mkdir -p "$TLS/skopeo-trust";cp "$TLS/ca.crt" "$TLS/skopeo-trust/ca.crt"
 for mode in init-crash pod-network wrong-content incompatible-state; do
- skopeo copy --preserve-digests --dest-cert-dir "$TLS" "oci:$FIELD_ROOT/talos-fault-build/$mode/installer-oci" "docker://$pod_ip:15005/field-talos/$mode:trial" > "$D/import-$mode.log"
+ skopeo copy --preserve-digests --dest-cert-dir "$TLS/skopeo-trust" "oci:$FIELD_ROOT/talos-fault-build/$mode/installer-oci" "docker://$pod_ip:15005/field-talos/$mode:trial" > "$D/import-$mode.log"
 done
 skopeo --version > "$D/tool-versions.txt"
 "$D/cosign" version >> "$D/tool-versions.txt"
