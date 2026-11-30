@@ -28,7 +28,10 @@ def gateway(cmd,timeout=30):return subprocess.run([G,cmd],text=True,capture_outp
 def talos(*args,visible=False,timeout=20):
  args=tc+list(args)
  if visible:typed(args)
- r=gateway(shlex.join(args),timeout)
+ # A loaded node can accept the connection and answer late; report the hung
+ # client as an unavailable API (rc 124) instead of aborting the trial.
+ try:r=gateway(shlex.join(args),timeout)
+ except subprocess.TimeoutExpired as e:r=subprocess.CompletedProcess(e.cmd,124,"",f"talosctl timed out after {timeout} seconds")
  if visible:print(r.stdout+r.stderr,end='',flush=True)
  return r
 def kube(*args):
