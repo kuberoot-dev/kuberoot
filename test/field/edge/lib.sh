@@ -54,6 +54,9 @@ CHECK
       -blockdev driver=throttle,file=disk,throttle-group=field-throttle,node-name=throttled
       -device virtio-blk-pci,drive=throttled,id=system,werror=report,rerror=report)
   fi
+  # QEMU 7.2 can merge guest writes into one request whose 4 KiB-padded
+  # vector exceeds IOV_MAX on the cache=none raw file, and then fails it with
+  # EINVAL without any host write; keep virtio-blk request merging off.
   local launch=(qemu-system-x86_64)
   if [[ ${FIELD_IO_TRACE:-0} == 1 ]];then
     test -f "$FIELD_ROOT/io-observation/qemu-io-observation.so"
@@ -62,7 +65,7 @@ CHECK
   "${launch[@]}" -name "field-edge-$id" -enable-kvm -cpu host -smp 2 -m 4096 -machine q35 -rtc "base=${RTC_BASE:-utc}" \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
     -drive "if=pflash,format=raw,file=$d/vars.fd" "${drives[@]}" \
-    "${systemdrive[@]}" ${FIELD_QEMU_EXTRA:-} \
+    "${systemdrive[@]}" -global virtio-blk-pci.request-merging=${FIELD_VIRTIO_BLK_MERGE:-off} ${FIELD_QEMU_EXTRA:-} \
     -netdev "socket,id=lan,mcast=230.78.0.1:17801,localaddr=127.0.0.1" \
     -device "virtio-net-pci,netdev=lan,mac=52:54:00:78:00:0$id" \
     -qmp "unix:$d/qmp.sock,server=on,wait=off" \
