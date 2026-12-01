@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Send one QMP command, preserving actual response/error; no monitor shell."""
-import json, socket, sys
+import json, os, socket, sys
 
 def command(path, execute, arguments=None):
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(10)
-        s.connect(path)
+        s.connect(os.path.realpath(path))  # long trial paths are symlinks to short sockets
         f = s.makefile('rwb', buffering=0)
         json.loads(f.readline())
         for ident, payload in [('cap', {'execute': 'qmp_capabilities'}),

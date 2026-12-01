@@ -60,6 +60,15 @@ CHECK
   # QEMU 7.2 can merge guest writes into one request whose 4 KiB-padded
   # vector exceeds IOV_MAX on the cache=none raw file, and then fails it with
   # EINVAL without any host write; keep virtio-blk request merging off.
+  # A UNIX socket path is limited to 107 bytes. Long trial directories get
+  # their QMP sockets in a short per-directory path, linked from the trial.
+  local sockdir=$d
+  if (( ${#d} > 90 )); then
+    sockdir=$FIELD_ROOT/qmp/$(printf %s "$d" | md5sum | cut -c1-12)
+    mkdir -p "$sockdir"
+    ln -sfn "$sockdir/qmp.sock" "$d/qmp.sock"
+    ln -sfn "$sockdir/qmpe.sock" "$d/qmpe.sock"
+  fi
   local launch=(qemu-system-x86_64)
   if [[ ${FIELD_IO_TRACE:-0} == 1 ]];then
     test -f "$FIELD_ROOT/io-observation/qemu-io-observation.so"
@@ -71,8 +80,8 @@ CHECK
     "${systemdrive[@]}" -global virtio-blk-pci.request-merging=${FIELD_VIRTIO_BLK_MERGE:-off} ${FIELD_QEMU_EXTRA:-} \
     -netdev "socket,id=lan,mcast=230.78.0.1:17801,localaddr=127.0.0.1" \
     -device "virtio-net-pci,netdev=lan,mac=52:54:00:78:00:0$id" \
-    -qmp "unix:$d/qmp.sock,server=on,wait=off" \
-    -qmp "unix:$d/qmpe.sock,server=on,wait=off" \
+    -qmp "unix:$sockdir/qmp.sock,server=on,wait=off" \
+    -qmp "unix:$sockdir/qmpe.sock,server=on,wait=off" \
     -serial "file:$d/serial.log" -display none -daemonize -pidfile "$d/pid"
   date -u +%FT%TZ > "$d/boot-start.txt"
 }
