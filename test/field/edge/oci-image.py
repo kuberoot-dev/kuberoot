@@ -22,7 +22,8 @@ if a.command=='fetch':
  token=None
  def request(path):
   global token
-  headers={'Accept':', '.join(['application/vnd.oci.image.index.v1+json','application/vnd.oci.image.manifest.v1+json','application/vnd.docker.distribution.manifest.list.v2+json','application/vnd.docker.distribution.manifest.v2+json'])}
+  # cdn.factory.talos.dev answers 403 to the default Python-urllib user agent.
+  headers={'User-Agent':'field-edge-oci/1','Accept':', '.join(['application/vnd.oci.image.index.v1+json','application/vnd.oci.image.manifest.v1+json','application/vnd.docker.distribution.manifest.list.v2+json','application/vnd.docker.distribution.manifest.v2+json'])}
   if token:headers['Authorization']='Bearer '+token
   url=f'https://{registry}/v2/{name}/{path}'
   try:return urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=90)

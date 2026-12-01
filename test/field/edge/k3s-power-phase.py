@@ -16,7 +16,19 @@ options='-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/field-test.list -o Dir:
 dut('sudo apt-get '+options+' update',timeout=120)
 before_boot=dut('cat /proc/sys/kernel/random/boot_id').strip()
 if phase=='download':subprocess.run(['bash',str(s/'wan-impairment.sh'),'slow'],check=True)
-if phase=='package-write':command(str(d/'qmp.sock'),'qom-set',{'path':'/objects/field-throttle','property':'limits','value':{'bps-total':1024**2}})
+# The disk throttle alone does not slow dpkg: with 4 GiB RAM the 81 MB binary
+# lands in the page cache at once and the partial-file window is shorter than
+# one SSH poll. A 1 MiB dirty limit makes the writer wait for the throttled
+# disk, so the cut falls inside a real write to disk. Recorded as evidence.
+dirty={'vm.dirty_background_bytes':262144,'vm.dirty_bytes':1048576}
+# Fetch the package first at full speed: under the throttle and the dirty
+# limit the 75 MB download alone outlasts the phase deadline. The cut then
+# falls inside dpkg's unpack of the new binary, which is the phase measured.
+if phase=='package-write':
+ dut('sudo env DEBIAN_FRONTEND=noninteractive apt-get '+options+' install -y --download-only field-edge-upgrade',timeout=300)
+ dut('sudo sync',timeout=120)
+ dut('sudo sysctl -w '+' '.join(f'{k}={v}' for k,v in dirty.items()))
+ command(str(d/'qmp.sock'),'qom-set',{'path':'/objects/field-throttle','property':'limits','value':{'bps-total':1024**2}})
 cmd='sudo env DEBIAN_FRONTEND=noninteractive apt-get '+options+' install -y field-edge-upgrade'
 print('$ '+shlex.join([str(s/'dut-command.sh'),cmd]),flush=True)
 process=subprocess.Popen([str(s/'dut-command.sh'),cmd],stdout=(d/'apt-power-upgrade.txt').open('w'),stderr=subprocess.STDOUT)
@@ -47,7 +59,7 @@ try:
     first=time.time();time.sleep(delay);ok,value=observed()
     if not ok:raise RuntimeError('phase ended before seeded offset')
     command(str(d/'qmp.sock'),'stop');pause=time.time();assert command(str(d/'qmp.sock'),'query-status')['status']=='paused'
-    evidence={'phase':phase,'first_observation_epoch':first,'pause_epoch':pause,'seeded_offset_seconds':delay,'actual_offset_seconds':pause-first,'before_pause':value,'packaging':'unchanged official k3s binary in laboratory APT package; no native inactive OS slot or probation exists in this lane'}
+    evidence={'phase':phase,'first_observation_epoch':first,'pause_epoch':pause,'seeded_offset_seconds':delay,'actual_offset_seconds':pause-first,'before_pause':value,'packaging':'unchanged official k3s binary in laboratory APT package; no native inactive OS slot or probation exists in this lane','fixture_sysctl':dirty if phase=='package-write' else {}}
     (d/'phase-evidence.json').write_text(json.dumps(evidence,indent=2));print(json.dumps(evidence),flush=True);break
   except (RuntimeError,subprocess.TimeoutExpired) as exc:
    if 'phase ended' in str(exc):raise
