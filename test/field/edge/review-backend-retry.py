@@ -6,7 +6,7 @@ postboot errors, signature tests and other fixture failures are never retried he
 import datetime,json,pathlib,re,sys
 p=pathlib.Path(sys.argv[1]);base=pathlib.Path(sys.argv[2]);assert p.parent==base.parent and p.is_relative_to('/work/field-edge/results')
 r=json.loads((p/'result.json').read_text());m=r['metrics']
-assert r['status']=='invalid-fixture' and r['fault_phase'] in ['init-crash','pod-network','wrong-content','incompatible-state']
+assert r['status']=='invalid-fixture' and r['fault_phase'] in ['healthy-control','init-crash','pod-network','wrong-content','incompatible-state']
 assert m.get('preboot_failure_message') and m.get('unexpected_block_io_failures',0)>0
 assert m.get('target_boot_observed') is False and m.get('fault_verified') is False
 assert (p/'failed.qcow2').is_file() and not (p/'system.raw').exists()
