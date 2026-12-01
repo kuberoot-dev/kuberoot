@@ -52,7 +52,10 @@ CHECK
       -blockdev driver=raw,file=physical,node-name=disk
       -object throttle-group,id=field-throttle
       -blockdev driver=throttle,file=disk,throttle-group=field-throttle,node-name=throttled
-      -device virtio-blk-pci,drive=throttled,id=system,werror=report,rerror=report)
+      -device virtio-blk-pci,drive=throttled,id=system,addr=0x3,werror=report,rerror=report)
+    # Keep the slot a plain -drive if=virtio gets after the NIC. The golden
+    # NVRAM boot entry names PciRoot(0x0)/Pci(0x3,0x0); an explicit -device
+    # would take 0x2 and OVMF would fall through to the UEFI shell.
   fi
   # QEMU 7.2 can merge guest writes into one request whose 4 KiB-padded
   # vector exceeds IOV_MAX on the cache=none raw file, and then fails it with
