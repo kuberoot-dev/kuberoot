@@ -122,10 +122,13 @@ def main():
             log(record)
             slots.release()
 
+    started_wall = time.time() - 1
     with concurrent.futures.ThreadPoolExecutor(max_workers=100) as pool:
         tick = 0
         while tick / 20 < args.seconds:
-            if args.stop_file and args.stop_file.exists(): break
+            # Honour only a stop signal given after this observer started: a stop
+            # file left by an earlier attempt of the same trial must not end it.
+            if args.stop_file and args.stop_file.exists() and args.stop_file.stat().st_mtime >= started_wall: break
             scheduled = tick / 20
             time.sleep(max(0, origin + scheduled - time.monotonic()))
             probes = [('http', tick)] + ([('append', args.id_base + tick // 2)] if tick % 2 == 0 else [])
