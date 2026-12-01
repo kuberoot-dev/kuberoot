@@ -6,6 +6,12 @@ source "$(dirname "$0")/lib.sh"
 config=$FIELD_ROOT/observer-kubeconfig
 kubectl config view --raw -o json | python3 -c 'import json,sys; x=json.load(sys.stdin); [(c["cluster"].update({"server":"https://10.78.0.11:6443","tls-server-name":"10.78.0.11"})) for c in x["clusters"]]; assert not any(c["cluster"].get("insecure-skip-tls-verify") for c in x["clusters"]); print(json.dumps(x))' > "$config"
 chmod 600 "$config"
+# A full gateway disk leaves the observer logs empty while the trial goes on;
+# such a trial measures nothing. Stop before it starts instead.
+avail=$("$FIELD_SCRIPTS/gateway-command.sh" "df --output=avail -k /home/observer | tail -n 1" | tr -d " ")
+if [[ ! $avail =~ ^[0-9]+$ ]] || ((avail < ${GATEWAY_MIN_FREE_KIB:-524288})); then
+ printf "Gateway has %s KiB free under /home/observer; archive and clear old observer logs first\n" "$avail" >&2;exit 2
+fi
 scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=${GATEWAY_KNOWN_HOSTS:-$FIELD_ROOT/gateway/known_hosts}" \
  -i "$FIELD_ROOT/gateway/key" -P "${GATEWAY_SSH_PORT:-2222}" /work/bin/kubectl "$FIELD_SCRIPTS/observer.py" "$FIELD_SCRIPTS/upgrade_observations.py" observer@127.0.0.1:/home/observer/
 scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=${GATEWAY_KNOWN_HOSTS:-$FIELD_ROOT/gateway/known_hosts}" \
