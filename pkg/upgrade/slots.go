@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -79,7 +80,7 @@ func otherSlot(slot string) string {
 }
 
 // withESP mounts the EFI partition of the system disk for the duration of fn.
-func withESP(fn func() error) error {
+func withESP(fn func() error) (err error) {
 	mu.Lock()
 	defer mu.Unlock()
 	// Serialise with the other process (kinit or node API), too.
@@ -102,14 +103,65 @@ func withESP(fn func() error) error {
 	if err := os.MkdirAll(efiMount, 0o755); err != nil {
 		return err
 	}
+	// Under the lock nobody else uses the mount point, so a mount still there
+	// was left by an earlier unmount that failed. Mounting over it would fail
+	// with EBUSY on every later call until the node reboots.
+	if err := unmountStale(); err != nil {
+		return err
+	}
 	if err := unix.Mount(dev, efiMount, "vfat", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOEXEC, "umask=0077"); err != nil {
 		return fmt.Errorf("mount EFI partition: %w", err)
 	}
 	defer func() {
 		unix.Sync()
-		_ = unix.Unmount(efiMount, 0)
+		if uerr := unmountESP(); uerr != nil && err == nil {
+			err = uerr
+		}
 	}()
 	return fn()
+}
+
+// mounted reports whether something is mounted on dir.
+func mounted(dir string) bool {
+	var st, parent unix.Stat_t
+	if unix.Stat(dir, &st) != nil || unix.Stat(filepath.Dir(dir), &parent) != nil {
+		return false
+	}
+	return st.Dev != parent.Dev
+}
+
+// unmountStale removes whatever an earlier failed unmount left on the mount point.
+func unmountStale() error {
+	for i := 0; i < 4 && mounted(efiMount); i++ {
+		if err := unmountESP(); err != nil {
+			return err
+		}
+	}
+	if mounted(efiMount) {
+		return fmt.Errorf("EFI mount point %s stays mounted", efiMount)
+	}
+	return nil
+}
+
+// unmountESP unmounts the EFI partition. A short-lived reference, such as a
+// mount namespace that is being cloned while the partition is mounted, makes
+// the unmount fail with EBUSY for a moment: retry, then detach it lazily so
+// the mount point never stays behind. The data is already synced.
+func unmountESP() error {
+	var err error
+	for i := 0; i < 5; i++ {
+		if err = unix.Unmount(efiMount, 0); err == nil || err == unix.EINVAL {
+			return nil
+		}
+		if err != unix.EBUSY {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if unix.Unmount(efiMount, unix.MNT_DETACH) == nil {
+		return nil
+	}
+	return fmt.Errorf("unmount EFI partition: %w", err)
 }
 
 // Entries lists the slot entries, newest first.
