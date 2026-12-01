@@ -12,6 +12,13 @@ avail=$("$FIELD_SCRIPTS/gateway-command.sh" "df --output=avail -k /home/observer
 if [[ ! $avail =~ ^[0-9]+$ ]] || ((avail < ${GATEWAY_MIN_FREE_KIB:-524288})); then
  printf "Gateway has %s KiB free under /home/observer; archive and clear old observer logs first\n" "$avail" >&2;exit 2
 fi
+# A repeated attempt reuses the trial name. The observer never overwrites its
+# output, and a stop file from the earlier attempt would end it at once, so
+# move the earlier attempt's gateway files aside (kept, not deleted).
+name=$(basename "${VM_DIR:-}")
+if [[ $name =~ ^[A-Za-z0-9._-]+$ ]]; then
+ "$FIELD_SCRIPTS/gateway-command.sh" "cd /home/observer && f=\$(ls -d -- $name.jsonl $name.jsonl.done $name.log $name.stop 2>/dev/null || true); if [ -n \"\$f\" ]; then d=superseded/$name-\$(date -u +%Y%m%dT%H%M%SZ); mkdir -p \$d && mv \$f \$d/ && echo moved earlier gateway files of $name to \$d; fi"
+fi
 scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=${GATEWAY_KNOWN_HOSTS:-$FIELD_ROOT/gateway/known_hosts}" \
  -i "$FIELD_ROOT/gateway/key" -P "${GATEWAY_SSH_PORT:-2222}" /work/bin/kubectl "$FIELD_SCRIPTS/observer.py" "$FIELD_SCRIPTS/upgrade_observations.py" observer@127.0.0.1:/home/observer/
 scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=${GATEWAY_KNOWN_HOSTS:-$FIELD_ROOT/gateway/known_hosts}" \
