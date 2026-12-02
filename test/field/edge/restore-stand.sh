@@ -15,6 +15,17 @@ listening() { ss -ltn "sport = :$1" | grep -q LISTEN; }
 
 command -v qemu-system-x86_64 skopeo apt-ftparchive gpg-agent mdir >/dev/null 2>&1 || bash "$S/podsetup.sh"
 
+# etcdctl for the k3s etcd membership audit: k3s runs no JSON gateway, so the
+# audit uses gRPC. Pinned to the etcd version k3s ships, checksum verified.
+if ! /work/bin/etcdctl version 2>/dev/null | grep -q "etcdctl version: 3.7.1"; then
+ v=v3.7.1; t=$(mktemp -d /work/tmp/etcdctl.XXXXXX)
+ curl -fsSL -o "$t/etcd.tar.gz" "https://github.com/etcd-io/etcd/releases/download/$v/etcd-$v-linux-amd64.tar.gz"
+ curl -fsSL -o "$t/SHA256SUMS" "https://github.com/etcd-io/etcd/releases/download/$v/SHA256SUMS"
+ (cd "$t" && grep " etcd-$v-linux-amd64.tar.gz$" SHA256SUMS | sed "s/etcd-$v-linux-amd64.tar.gz/etcd.tar.gz/" | sha256sum -c -)
+ tar xzf "$t/etcd.tar.gz" -C "$t" "etcd-$v-linux-amd64/etcdctl"
+ install -m 0755 "$t/etcd-$v-linux-amd64/etcdctl" /work/bin/etcdctl
+fi
+
 endpoint=$(cat "$F/oci-registry/endpoint")
 ip=$(hostname -i | awk '{print $1}')
 if [[ ${endpoint%:*} != "$ip" ]]; then
