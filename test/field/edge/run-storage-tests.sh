@@ -29,7 +29,12 @@ PYTALOS
    printf '%s\n' 'deb [signed-by=/usr/share/keyrings/field-test.gpg] http://10.0.2.2:15007/good /' | "$FIELD_SCRIPTS/dut-command.sh" 'sudo tee /etc/apt/sources.list.d/field-test.list >/dev/null'
    "$FIELD_SCRIPTS/dut-command.sh" 'sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/field-test.list -o Dir::Etc::sourceparts=- update'
   fi
-  "$FIELD_SCRIPTS/gateway-command.sh" 'curl --fail --max-time 5 -X POST http://10.78.0.11:30082/relieve'
+  # The pod turns Ready before its NodePort accepts connections; retry briefly.
+  for i in $(seq 1 30); do
+   if "$FIELD_SCRIPTS/gateway-command.sh" 'curl --fail --max-time 5 -X POST http://10.78.0.11:30082/relieve'; then break; fi
+   if ((i == 30)); then printf 'storage injector NodePort never answered\n' >&2; exit 1; fi
+   sleep 2
+  done
   bash "$FIELD_SCRIPTS/stop-dut.sh" "$VM_DIR"
   touch "$VM_DIR/prepared"
  fi
