@@ -84,6 +84,15 @@ try:
  metrics['strict_tls_api_errors_during_wrong_rtc']=sum(r['phase']=='wrong-RTC' and r['returncode']!=0 for r in rows)
  recovery=metrics.get('recovery_seconds_first_60s_sustained_success')
  if api_ready is None or api_ready>300 or recovery is None or recovery>300:errors.append('API/W recovery exceeded 300 seconds after RTC correction')
+ # The observer starts while the DUT is still powered off: every request then
+ # waits out its timeout and the dispatch slots can run dry. A request missed
+ # before the DUT first answered lowers no load on it, so only overloads from
+ # the first successful response on invalidate the run. Both counts are kept.
+ rows_obs=[json.loads(line) for line in (d/'observer.jsonl').read_text().splitlines() if line.strip()]
+ first_ok=min((r.get('scheduled_seconds',0) for r in rows_obs if r.get('ok')),default=None)
+ metrics['driver_overloads_total']=metrics.get('driver_overloads',0)
+ metrics['driver_overloads']=sum(1 for r in rows_obs if r.get('error')=='driver_overload' and first_ok is not None and r.get('scheduled_seconds',0)>=first_ok)
+ metrics['first_successful_request_seconds']=first_ok
  if metrics.get('driver_overloads'):errors.append('external observer overload')
 except Exception as exc:errors.append(str(exc))
 finally:
