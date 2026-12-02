@@ -19,6 +19,12 @@ def kube(*args,node=False,visible=False):
  if visible:print(r.stdout+r.stderr,end='',flush=True)
  return r
 def gateway(cmd):return subprocess.run([G,cmd],text=True,capture_output=True,timeout=30)
+# A 75-minute observer file is about 36 MB; as text through SSH and QEMU user
+# networking it outlasts the 30 s command timeout. Pull it compressed.
+def pull_observer(name):
+ import gzip
+ r=subprocess.run([G,f'gzip -c /home/observer/{name}.jsonl'],capture_output=True,timeout=300,check=True)
+ return gzip.decompress(r.stdout).decode()
 def network(mode):
  typed(['date','-u']);subprocess.run(['date','-u']);typed(['bash',str(s/'wan-impairment.sh'),mode]);subprocess.run(['bash',str(s/'wan-impairment.sh'),mode],check=True)
 def counters():
@@ -86,7 +92,7 @@ try:
   rows=[r for r in rows if datetime.datetime.fromisoformat(r['utc']).timestamp()>=start_epoch and r.get('path','').split('?')[0].endswith(bundle.name)]
   (d/'bundle-requests.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in rows));metrics['range_requests']=sum(bool(r.get('range')) for r in rows)
  gateway(f'touch /home/observer/{name}.stop');time.sleep(4)
- (d/'observer.jsonl').write_text(gateway(f'cat /home/observer/{name}.jsonl').stdout)
+ (d/'observer.jsonl').write_text(pull_observer(name))
  r=gateway('curl --fail --max-time 20 http://10.78.0.11:30081/records');(d/'records').write_text(r.stdout)
  check=subprocess.run(['python3',str(s/'check-records.py'),str(d/'observer.jsonl'),str(d/'records')],text=True,capture_output=True);metrics.update(json.loads(check.stdout))
  if check.returncode:errors.append('acknowledged records lost or corrupt')
