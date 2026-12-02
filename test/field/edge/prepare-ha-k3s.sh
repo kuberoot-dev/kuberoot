@@ -40,9 +40,11 @@ for id in 1 2 3; do
  KUBECONFIG=$HA_ROOT/kubeconfig-$id kubectl config set-cluster default --server="https://127.0.0.1:26${id}43" --tls-server-name=127.0.0.1 >/dev/null
  KUBECONFIG=$HA_ROOT/kubeconfig-$id kubectl wait --for=condition=Ready "node/field-k3s-ha-$id" --timeout=600s
 done
+# k3s embedded etcd serves metrics only on its node-local listener 127.0.0.1:2381
+# (the client port 2379 answers 415), so read them there over SSH.
 for id in 1 2 3; do
  KUBECONFIG=$HA_ROOT/kubeconfig-$id kubectl get nodes -o json > "$HA_ROOT/nodes-$id.json"
- ssh_node "$id" 'sudo curl --fail --silent --cacert /var/lib/rancher/k3s/server/tls/etcd/server-ca.crt --cert /var/lib/rancher/k3s/server/tls/etcd/client.crt --key /var/lib/rancher/k3s/server/tls/etcd/client.key https://127.0.0.1:2379/metrics' > "$HA_ROOT/etcd-metrics-$id.txt"
+ ssh_node "$id" 'curl --fail --silent http://127.0.0.1:2381/metrics' > "$HA_ROOT/etcd-metrics-$id.txt"
 done
 python3 - "$HA_ROOT" <<'PY'
 import pathlib,re,sys,json
@@ -51,6 +53,6 @@ for i in range(1,4):
  text=(root/f'etcd-metrics-{i}.txt').read_text()
  if re.search(r'^etcd_server_is_leader(?:\{[^}]*\})? 1(?:\.0)?$',text,re.M):leaders.append(i)
 if len(leaders)!=1:raise SystemExit('No unique observed etcd leader; inspect retained public metrics before E5')
-(root/'observed-leader.json').write_text(json.dumps({'leader_node':leaders[0],'source':'etcd_server_is_leader, authenticated local metrics'}))
+(root/'observed-leader.json').write_text(json.dumps({'leader_node':leaders[0],'source':'etcd_server_is_leader, node-local etcd metrics listener 127.0.0.1:2381'}))
 print('Observed etcd leader node',leaders[0])
 PY
