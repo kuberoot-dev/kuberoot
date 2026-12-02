@@ -55,6 +55,14 @@ kind: KubeAPIServerConfig
 extraArgs:
   advertise-address: 10.79.0.1{id}
 ---
+# The upstream kube-proxy default serves NodePorts only on the node IP (the
+# peer link). The observer reaches the nodes through the management link,
+# as clients reach an edge node through its LAN or uplink.
+apiVersion: v1alpha1
+kind: KubeProxyConfig
+config:
+  nodePortAddresses: [0.0.0.0/0]
+---
 apiVersion: v1alpha1
 kind: KubeFlannelCNIConfig
 extraArgs:
