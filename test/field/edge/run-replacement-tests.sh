@@ -9,7 +9,7 @@ for lane in main talos k3s;do
   printf 'Review interrupted E7 trial before reuse: %s\n' "$HA_ROOT/E7" >&2;exit 2
  fi
  if [[ $lane == talos ]];then
-  bash "$FIELD_SCRIPTS/prepare-ha-talos.sh"
+  test -f "$HA_ROOT/prepared" || bash "$FIELD_SCRIPTS/prepare-ha-talos.sh"
  else
   for id in 1 2 3;do bash "$FIELD_SCRIPTS/ha-vm.sh" start "$id";done
  fi

@@ -39,6 +39,15 @@ done
 # Remove ISO from the running definition only after installed boot is confirmed.
 for id in 1 2 3; do
  talosctl --endpoints "127.0.0.1:25${id}00" --nodes "10.79.0.1$id" shutdown --wait --timeout=3m
+ # The API reports the shutdown before QEMU exits; start only once it has.
+ pid=$(cat "$HA_ROOT/n$id/pid")
+ for attempt in $(seq 1 120); do
+  if ! test -e "/proc/$pid" || test "$(awk '{print $3}' "/proc/$pid/stat")" = Z; then break; fi
+  if ((attempt == 120)); then printf 'node %s did not power off\n' "$id" >&2; exit 1; fi
+  sleep 1
+ done
  bash "$FIELD_SCRIPTS/ha-vm.sh" start "$id"
 done
 KUBECONFIG=$HA_ROOT/kubeconfig-1 wait_nodes_ready 600
+# Preparation is not re-entrant (mkdir above); the runner checks this marker.
+touch "$HA_ROOT/prepared"
