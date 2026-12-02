@@ -206,6 +206,10 @@ spec:
         - /usr/bin/kube-proxy
         - --kubeconfig={{kube "kube-proxy.kubeconfig"}}
         - --proxy-mode=nftables
+        # nftables mode serves NodePorts only on the node IP unless told otherwise;
+        # iptables mode, k3s and Talos serve them on every address, and an edge
+        # node exposes services on its LAN or uplink as well as the node network.
+        - --nodeport-addresses=0.0.0.0/0,::/0
         - --cluster-cidr={{.Net.Pod}}
         - --hostname-override={{.Node.Name}}
       # Intents: lowers Apps to primitives and runs Overrides.
@@ -279,5 +283,9 @@ spec:
         - /usr/bin/kube-proxy
         - --kubeconfig={{kube "kube-proxy.kubeconfig"}}
         - --proxy-mode=nftables
+        # nftables mode serves NodePorts only on the node IP unless told otherwise;
+        # iptables mode, k3s and Talos serve them on every address, and an edge
+        # node exposes services on its LAN or uplink as well as the node network.
+        - --nodeport-addresses=0.0.0.0/0,::/0
         - --cluster-cidr={{.Net.Pod}}
         - --hostname-override={{.Node.Name}}
