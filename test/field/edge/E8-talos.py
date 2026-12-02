@@ -9,6 +9,8 @@ def run(args,**kwargs):
  return subprocess.run([str(x) for x in args],check=True,**kwargs)
 def kube(*args):return subprocess.run(['kubectl','--request-timeout=10s',*args],env=env,text=True,capture_output=True,timeout=15)
 def talos(*args,**kw):return run(base+list(args),**kw)
+# The observer opens its output exclusively; each attempt gets its own file.
+snapshot_name='E8-talos-snapshot-'+str(int(__import__('time').time()))
 def boot(directory,iso=False):
  e=dict(env,VM_DIR=str(directory));e.pop('SEED_MEDIA',None)
  if iso:e['BOOT_ISO']=str(root/'downloads/talos-v1.14.7-metal-amd64.iso')
@@ -26,8 +28,8 @@ try:
  for f in ['system.raw','vars.fd']:run(['cp','--sparse=always',golden/f,source/f])
  boot(source);wait_api();run(['bash',s/'prepare-observer.sh'],env=env)
  r=kube('create','configmap','field-restore-marker','--from-literal=value=before-snapshot');assert r.returncode==0,r.stderr
- run([G,'python3 /home/observer/observer.py --http http://10.78.0.11:30080 --append http://10.78.0.11:30081 --kubeconfig /home/observer/kubeconfig --seconds 60 --output /home/observer/E8-talos-snapshot.jsonl'])
- with (d/'observer.jsonl').open('wb') as f:run([G,'cat /home/observer/E8-talos-snapshot.jsonl'],stdout=f)
+ run([G,'python3 /home/observer/observer.py --http http://10.78.0.11:30080 --append http://10.78.0.11:30081 --kubeconfig /home/observer/kubeconfig --seconds 60 --output /home/observer/'+snapshot_name+'.jsonl'])
+ with (d/'observer.jsonl').open('wb') as f:run([G,'cat /home/observer/'+snapshot_name+'.jsonl'],stdout=f)
  with (private/'app-records').open('wb') as f:run([G,'curl --fail --max-time 20 http://10.78.0.11:30081/records'],stdout=f)
  snapshot=fixture/'s3/backups/talos-etcd.snapshot';talos('etcd','snapshot',str(snapshot))
  metrics['snapshot_bytes']=snapshot.stat().st_size;metrics['snapshot_sha256']=hashlib.file_digest(snapshot.open('rb'),'sha256').hexdigest()
