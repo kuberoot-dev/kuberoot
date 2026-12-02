@@ -54,6 +54,11 @@ func switchRoot() error {
 		if err != nil {
 			return err
 		}
+		if changed, err := clearRootReserve(state); err != nil {
+			fmt.Fprintf(os.Stderr, "kinit: state partition root reserve: %v\n", err)
+		} else if changed {
+			fmt.Fprintln(os.Stderr, "kinit: state partition: released the blocks ext4 reserved for root")
+		}
 		// Edge nodes lose power mid-write. With delayed allocation, freshly
 		// unpacked image layers could come back as zero-filled files; nodelalloc
 		// allocates blocks at write time, and ordered mode writes them before the
