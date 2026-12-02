@@ -21,7 +21,7 @@ bash "$FIELD_SCRIPTS/ha-vm.sh" stop 3
 mv "$HA_ROOT/n3" "$HA_ROOT/n3-retired"
 talosctl --endpoints 127.0.0.1:25100 --nodes 10.79.0.11 etcd remove-member "$member"
 kubectl delete node "$OLD_NODE_NAME"
-python3 "$FIELD_SCRIPTS/talos-ha-patch.py" 3 | sed -e 's/field-talos-ha-3/field-talos-replacement/' -e 's/52:54:00:79:00:03/52:54:00:79:03:03/' > "$HA_ROOT/network-replacement.yaml"
+python3 "$FIELD_SCRIPTS/talos-ha-patch.py" 3 | sed -e 's/field-talos-ha-3/field-talos-replacement/' -e 's/52:54:00:79:00:03/52:54:00:79:03:03/' -e 's/52:54:00:79:01:03/52:54:00:79:02:03/' > "$HA_ROOT/network-replacement.yaml"
 talosctl machineconfig patch "$HA_ROOT/config/controlplane.yaml" --patch @"$HA_ROOT/network-replacement.yaml" --output "$HA_ROOT/replacement.private.yaml" > "$HA_ROOT/replacement-patch.log" 2>&1
 talosctl validate --config "$HA_ROOT/replacement.private.yaml" --mode metal
 HA_MANAGEMENT_MAC=52:54:00:79:02:03 HA_PEER_MAC=52:54:00:79:03:03 HA_BOOT_ISO=$FIELD_ROOT/downloads/talos-v1.14.7-metal-amd64.iso bash "$FIELD_SCRIPTS/ha-vm.sh" start 3
