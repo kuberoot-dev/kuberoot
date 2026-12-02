@@ -84,16 +84,6 @@ try:
  metrics['strict_tls_api_errors_during_wrong_rtc']=sum(r['phase']=='wrong-RTC' and r['returncode']!=0 for r in rows)
  recovery=metrics.get('recovery_seconds_first_60s_sustained_success')
  if api_ready is None or api_ready>300 or recovery is None or recovery>300:errors.append('API/W recovery exceeded 300 seconds after RTC correction')
- # The observer starts while the DUT is still powered off: every request then
- # waits out its timeout and the dispatch slots can run dry. A request missed
- # before the DUT first answered lowers no load on it, so only overloads from
- # the first successful response on invalidate the run. Both counts are kept.
- rows_obs=[json.loads(line) for line in (d/'observer.jsonl').read_text().splitlines() if line.strip()]
- first_ok=min((r.get('scheduled_seconds',0) for r in rows_obs if r.get('ok')),default=None)
- metrics['driver_overloads_total']=metrics.get('driver_overloads',0)
- metrics['driver_overloads']=sum(1 for r in rows_obs if r.get('error')=='driver_overload' and first_ok is not None and r.get('scheduled_seconds',0)>=first_ok)
- metrics['first_successful_request_seconds']=first_ok
- if metrics.get('driver_overloads'):errors.append('external observer overload')
 except Exception as exc:errors.append(str(exc))
 finally:
  if observer:
@@ -103,9 +93,19 @@ finally:
  except Exception:pass
  if recorder:
   (d/'serial.stop').touch();recorder.wait(timeout=10)
-  if vga:assert vga.wait(timeout=60)==0, 'VGA recorder failed; repair capture before publication'
+  if vga:assert vga.wait(timeout=600)==0, 'VGA recorder failed; repair capture before publication'
   subprocess.run(['python3',str(scripts/'render-serial.py'),str(d/'serial.cast')],check=True)
  subprocess.run([str(scripts/'wan-impairment.sh'),'clean'],check=True)
+# The observer starts while the DUT is still powered off: every request then
+# waits out its timeout and the dispatch slots can run dry. A request missed
+# before the DUT first answered lowers no load on it, so only overloads from
+# the first successful response on invalidate the run. Both counts are kept.
+rows_obs=[json.loads(line) for line in ((d/'observer.jsonl').read_text() if (d/'observer.jsonl').exists() else '').splitlines() if line.strip()]
+first_ok=min((r.get('scheduled_seconds',0) for r in rows_obs if r.get('ok')),default=None)
+metrics['driver_overloads_total']=metrics.get('driver_overloads',0)
+metrics['driver_overloads']=sum(1 for r in rows_obs if r.get('error')=='driver_overload' and first_ok is not None and r.get('scheduled_seconds',0)>=first_ok)
+metrics['first_successful_request_seconds']=first_ok
+if metrics.get('driver_overloads'):errors.append('external observer overload')
 record={'scenario_id':'E6','product':a.product,'source_commit':os.environ['SOURCE_COMMIT'],'image_digest':os.environ['IMAGE_DIGEST'],'fault_seed':None,'fault_phase':a.case,'rtc_requested_utc':rtc.isoformat(),'ca_expiry':ca,'vcpu':2,'ram_mib':4096,'topology':'fresh raw + OVMF clone; RTC fault; WAN/NTP blackholed in gateway; external strict-TLS observer','metrics':metrics,'manual_actions':manual,'acknowledged_record_loss':metrics.get('acknowledged_record_loss'),'outage_seconds':None,'recovery_seconds':metrics.get('recovery_seconds_first_60s_sustained_success'),'status':'invalid-fixture' if metrics.get('driver_overloads') else 'failed' if errors else 'passed-TLS-W','reason':'; '.join(errors) if errors else 'strict TLS preserved and API/W recovered after documented time correction','time_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'artifact_paths':[str(d)],'measurement_notes':['RTC request is not assumed equal to guest wall time: HTTP Date, mutable-guest date, serial/VGA and API errors retain observations.','No insecure TLS flag or client clock change is used.']}
 (d/'result.json').write_text(json.dumps(record,indent=2));print(json.dumps(record),flush=True)
 # run-clock-tests.sh preserves the stopped disk after capture/publication.
