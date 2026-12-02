@@ -7,6 +7,12 @@ p=argparse.ArgumentParser();p.add_argument('--cut-percent',type=int,choices=[10,
 for f in ['system.raw','vars.fd']:subprocess.run(['cp','--sparse=always',str(golden/f),str(d/f)],check=True)
 def typed(args):print('$ '+shlex.join([str(x) for x in args]),flush=True)
 def gateway(cmd):return subprocess.run([G,cmd],text=True,capture_output=True,timeout=30)
+# A 75-minute observer file is about 36 MB; as text through SSH and QEMU user
+# networking it outlasts the 30 s command timeout. Pull it compressed.
+def pull_observer(name):
+ import gzip
+ r=subprocess.run([G,f'gzip -c /home/observer/{name}.jsonl'],capture_output=True,timeout=300,check=True)
+ return gzip.decompress(r.stdout).decode()
 def network(mode):
  typed(['date','-u']);subprocess.run(['date','-u']);typed(['bash',s/'wan-impairment.sh',mode]);subprocess.run(['bash',str(s/'wan-impairment.sh'),mode],check=True)
 def kube(*args):
@@ -58,7 +64,7 @@ try:
  if connected:connected_seconds+=time.monotonic()-connected_at
  network('blackhole');metrics.update({'connected_seconds':connected_seconds,'forwarded_download_ipv4_bytes':t.counter(),'requested_cut_reached':bool(metrics.get('requested_cut_reached')),'native_layer_percent_final':native_percent,'verified_install_observed':verified_seen,'unverified_boot_observed':unverified_boot,'native_upgrade_exit':process.poll()})
  if unverified_boot:errors.append('new boot observed before native verified installation completed')
- gateway(f'touch /home/observer/{name}.stop');time.sleep(4);(d/'observer.jsonl').write_text(gateway(f'cat /home/observer/{name}.jsonl').stdout)
+ gateway(f'touch /home/observer/{name}.stop');time.sleep(4);(d/'observer.jsonl').write_text(pull_observer(name))
  r=gateway('curl --fail --max-time 20 http://10.78.0.11:30081/records');assert r.returncode==0,r.stderr;(d/'records').write_text(r.stdout)
  check=subprocess.run(['python3',str(s/'check-records.py'),str(d/'observer.jsonl'),str(d/'records')],text=True,capture_output=True);metrics.update(json.loads(check.stdout))
  if check.returncode:errors.append('acknowledged records lost or corrupt')
