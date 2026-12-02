@@ -29,6 +29,19 @@ up: true
 addresses:
   - address: 10.79.0.1{id}/24
 ---
+# Once any link is configured, Talos stops running DHCP on the others: the
+# QEMU user-mode management link needs it for the default route, time sync
+# and image pulls. The peer link above carries cluster traffic only.
+apiVersion: v1alpha1
+kind: LinkAliasConfig
+name: field-management
+selector:
+  match: mac(link.permanent_addr) == "52:54:00:79:01:0{id}"
+---
+apiVersion: v1alpha1
+kind: DHCPv4Config
+name: field-management
+---
 apiVersion: v1alpha1
 kind: KubeNodeConfig
 nodeIP:
