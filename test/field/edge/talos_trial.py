@@ -18,7 +18,10 @@ def boot_default():
  return raw[4:].decode('utf-16-le').rstrip('\0')
 def upgrade(directory,no_reboot=True):
  image=json.loads((ROOT/'talos-good/image.json').read_text())['reference']
- args=BASE+['upgrade','--image',image,'--progress','auto','--reboot-mode','powercycle','--timeout','20m']
+ args=BASE+['upgrade','--image',image,'--progress','auto','--reboot-mode','powercycle','--timeout','20m','--drain=false']
+ # Single node: a drain would only evict W itself, and the stand reaches the
+ # Talos API through the gateway but not the Kubernetes API, so a drain aborts
+ # the upgrade before its reboot. k3s and kuberoot lanes do not drain either.
  if no_reboot:args+=['--no-reboot']
  print('$ '+shlex.join(args),flush=True)
  return subprocess.Popen(['python3',str(S/'talos-upgrade-pty.py'),*args],stdout=(pathlib.Path(directory)/'talos-upgrade-progress.txt').open('a'),stderr=subprocess.STDOUT)
