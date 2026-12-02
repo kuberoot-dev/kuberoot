@@ -70,8 +70,11 @@ func Install(ctx context.Context, diskName string, a bootdisk.Artifacts, restore
 	}
 
 	progress(PhaseFormatting, "creating the state partition", 90)
+	// No blocks reserved for root: everything on the node runs as root, and the
+	// kubelet would evict pods while the reserve sat unused. kinit keeps its own
+	// reserve for a full partition.
 	state := PartitionOn(target.Name, bootdisk.StateLabel)
-	if out, err := exec.CommandContext(ctx, "mkfs.ext4", "-q", "-F", "-L", bootdisk.StateLabel, state).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "mkfs.ext4", "-q", "-F", "-m", "0", "-L", bootdisk.StateLabel, state).CombinedOutput(); err != nil {
 		return fmt.Errorf("mkfs.ext4 %s: %v: %s", state, err, out)
 	}
 	if restore != "" {
