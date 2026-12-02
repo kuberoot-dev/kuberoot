@@ -57,7 +57,15 @@ try:
  recovered=private/'downloaded.snapshot'
  with urllib.request.urlopen(url,timeout=30) as response:recovered.write_bytes(response.read())
  assert hashlib.file_digest(recovered.open('rb'),'sha256').hexdigest()==metrics['snapshot_sha256']
- talos('bootstrap','--recover-from',str(recovered));wait_api()
+ # Talos accepts recovery only once etcd waits in state Preparing; retry while
+ # it says so, as its disaster-recovery procedure describes.
+ recover_deadline=time.monotonic()+300
+ while True:
+  rr=subprocess.run(base+['bootstrap','--recover-from',str(recovered)],capture_output=True,text=True,timeout=120)
+  if rr.returncode==0:print(rr.stdout+rr.stderr,flush=True);break
+  if 'not ready for recovery yet' not in rr.stderr or time.monotonic()>recover_deadline:raise RuntimeError('talosctl bootstrap --recover-from failed: '+rr.stderr[-300:])
+  time.sleep(5)
+ wait_api()
  r=kube('get','configmap','field-restore-marker','-o','jsonpath={.data.value}');metrics['marker_as_of_snapshot']=r.returncode==0 and r.stdout=='before-snapshot'
  after=json.loads(kube('get','nodes','-o','json').stdout)['items'][0];metrics['fresh_boot_id']=before['status']['nodeInfo']['bootID']!=after['status']['nodeInfo']['bootID'];metrics['kubernetes_ready_seconds']=time.monotonic()-start
  run(['kubectl','-n','field','rollout','status','deployment/append','--timeout=300s'],env=env)

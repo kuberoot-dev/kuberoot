@@ -10,7 +10,8 @@ spec=importlib.util.spec_from_file_location('s3_presign',s/'s3-presign.py');pres
 node_env=dict(os.environ,KUBECONFIG=os.environ['NODE_KUBECONFIG']);env=dict(os.environ,VM_DIR=str(d));G=str(s/'gateway-command.sh');errors=[];metrics={};recorder=None;start=None;negative=a.case!='valid';accepted=False
 
 def safe(text):
- text=re.sub(r'(https?://[^\s"\']+)\?[^\s"\']+',r'\1?[private signed query]',text)
+ # Exclude the backslash too: applied to JSON text, an escaped quote must survive.
+ text=re.sub(r'(https?://[^\s"\'\\]+)\?[^\s"\'\\]+',r'\1?[private signed query]',text)
  return re.sub(r'AGE-SECRET-KEY-[A-Z0-9]+','[private age identity]',text)
 def typed(args):
  print('$ ',end='',flush=True)
@@ -96,7 +97,15 @@ try:
  metrics['ready_seconds_from_restore_request']=time.monotonic()-start
  typed(['export','KUBECONFIG='+env['KUBECONFIG']]);kube('get','nodes','-o','wide',visible=True)
  if negative:
-  r=gateway('curl --fail --max-time 5 http://10.78.0.11:30080/http');metrics['existing_W_healthy']=r.returncode==0 and r.stdout=='W'*1024
+  # The Ready condition and Deployment status come back from etcd as they were
+  # before the reboot; poll W itself for up to 300 s, as E2 and E4 do.
+  w_deadline=time.monotonic()+300;attempts=0
+  while True:
+   attempts+=1;r=gateway('curl --fail --max-time 5 http://10.78.0.11:30080/http');a2=gateway('curl --fail --max-time 5 http://10.78.0.11:30081/http')
+   if (r.returncode==0 and r.stdout=='W'*1024 and a2.returncode==0) or time.monotonic()>w_deadline:break
+   time.sleep(2)
+  metrics['existing_W_healthy']=r.returncode==0 and r.stdout=='W'*1024 and a2.returncode==0
+  metrics['existing_W_probe']={'attempts':attempts,'seconds_after_ready':300-max(0,w_deadline-time.monotonic()),'http_returncode':r.returncode,'append_returncode':a2.returncode,'stderr':(r.stderr+a2.stderr)[-500:]}
   if not metrics['existing_W_healthy']:errors.append('prior W did not survive rejected restoration')
  else:
   marker=kube('get','configmap','field-restore-marker','-o','jsonpath={.data.value}',visible=True)
@@ -114,7 +123,14 @@ try:
   app=private/'application-records';subprocess.run(['age','-d','-i',str(fixture/'private/age.key'),'-o',str(app),str(fixture/'s3/backups/application-records.age')],check=True)
   code='import os,sys; data=sys.stdin.buffer.read(); f=open("/data/records","wb"); f.write(data); f.flush(); os.fsync(f.fileno()); f.close(); print("application snapshot restored",len(data),"bytes")'
   cmd=['kubectl','-n','field','exec','-i','deployment/append','--','python3','-c',code];typed(cmd)
-  with app.open('rb') as f:subprocess.run(cmd,env=env,stdin=f,check=True,timeout=30)
+  # rollout status reads the Deployment status restored from etcd; the container
+  # may not exist yet. Retry the exec for up to 300 s.
+  exec_deadline=time.monotonic()+300
+  while True:
+   with app.open('rb') as f:ex=subprocess.run(cmd,env=env,stdin=f,capture_output=True,timeout=30)
+   if ex.returncode==0:print(ex.stdout.decode(errors='replace'),flush=True);break
+   if time.monotonic()>exec_deadline:raise RuntimeError('application snapshot could not be written: '+ex.stderr.decode(errors='replace')[-300:])
+   time.sleep(5)
   r=gateway('curl --fail --max-time 20 http://10.78.0.11:30081/records');(d/'records').write_text(r.stdout)
   check=subprocess.run(['python3',str(s/'check-records.py'),str(fixture/'observer-before.jsonl'),str(d/'records')],text=True,capture_output=True);metrics.update(json.loads(check.stdout))
   metrics['application_snapshot_bytes']=app.stat().st_size;metrics['application_restore_seconds']=time.monotonic()-start
