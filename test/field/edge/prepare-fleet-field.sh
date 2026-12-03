@@ -22,13 +22,16 @@ assert gateway
 PY
 "$FIELD_SCRIPTS/gateway-command.sh" 'sudo shutdown -h now' || true
 for i in $(seq 1 120); do
+ # QEMU removes its pidfile on a clean exit, which can happen before the first check.
+ test -f "$FIELD_ROOT/gateway/pid" || break
  pid=$(cat "$FIELD_ROOT/gateway/pid")
  if ! test -e "/proc/$pid/stat" || [[ $(awk '{print $3}' "/proc/$pid/stat") == Z ]]; then break;fi
  sleep 1
 done
 python3 - "$FIELD_ROOT/gateway/pid" <<'PY'
 import pathlib,sys
-p=pathlib.Path('/proc')/pathlib.Path(sys.argv[1]).read_text().strip()/'stat'
+f=pathlib.Path(sys.argv[1])
+p=pathlib.Path('/proc')/(f.read_text().strip() if f.exists() else 'absent')/'stat'
 assert not p.exists() or p.read_text().split()[2]=='Z','gateway did not stop'
 PY
 qemu-img convert -c -f qcow2 -O qcow2 "$FIELD_ROOT/gateway/system.qcow2" "$F/gateway-base.qcow2"
