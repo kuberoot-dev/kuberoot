@@ -8,7 +8,12 @@ root=pathlib.Path('/work/field-edge');s=pathlib.Path(__file__).resolve().parent;
 
 def call(args,**kw):
  print('$ '+shlex.join([str(x) for x in args]),flush=True)
- return subprocess.run([str(x) for x in args],text=True,capture_output=True,**kw)
+ # A booting clone accepts the forwarded port before its API answers; a
+ # polling attempt that hangs is a failed attempt, not a fixture error.
+ try:return subprocess.run([str(x) for x in args],text=True,capture_output=True,**kw)
+ except subprocess.TimeoutExpired as exc:
+  if kw.get('check'):raise
+  return subprocess.CompletedProcess(args,124,'',f'attempt timed out after {exc.timeout} seconds')
 def node(*args):return call(['kubectl','--server=https://127.0.0.1:15002','--request-timeout=5s',*args],env=node_env,timeout=8)
 def kube(*args):return call(['kubectl','--request-timeout=5s',*args],timeout=8)
 try:
