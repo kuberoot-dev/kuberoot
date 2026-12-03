@@ -124,6 +124,13 @@ func (f *fleet) members(ctx context.Context) []member {
 		return f.cached
 	}
 	nodes, err := f.cluster.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	if apierrors.IsNotFound(err) {
+		// A generic control plane serves no Node resource: a router or a
+		// gateway on it has no other members to ask. Without the cache every
+		// request to the node API listed again and logged the refusal.
+		f.cached, f.fetched = nil, time.Now()
+		return nil
+	}
 	if err != nil {
 		klog.Errorf("fleet: list nodes: %v", err)
 		return f.cached
