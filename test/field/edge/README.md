@@ -122,6 +122,14 @@ the unchanged release kernel/userland and the previously validated exact
 kubepkg commit 22170c1213a4, rebuilds all kuberoot binaries and the initrd,
 and signs with the existing private test-series key. Never publish that key.
 
+The fix lane reruns, on main after the field-test fixes, the rows where the
+1b29543 lane found kuberoot defects: E4 (the ext4 root reserve), E7 (NodePort
+addresses) and E10 (a revoked site's status). `build-main-fix.sh <commit>`
+builds it in `build-fix/` from the commit's source archive, with the kubepkg
+version that commit pins, its edge profile and its `rootfs/` overlay, signed
+with the same test-series key. `run-fix-lane.sh` prepares the golden disk as
+the main lane did and runs the three rows; `select-product.sh fix` selects it.
+
 W uses an explicit static, node-affine PV on `/var/lib/field-records` on all
 single-node products. This avoids adding a provisioner only to Talos and makes
 the persistence substrate explicit. The declared 1 GiB PV capacity is not a

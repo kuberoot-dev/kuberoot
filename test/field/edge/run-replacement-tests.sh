@@ -1,14 +1,18 @@
 #!/bin/bash
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-for lane in main talos k3s;do
+for lane in ${LANES:-main talos k3s};do
  source "$FIELD_SCRIPTS/select-product.sh" "$lane"
  export HA_ROOT=$FIELD_ROOT/ha-$lane
  test ! -f "$HA_ROOT/E7/published" || continue
  if test -e "$HA_ROOT/E7";then
   printf 'Review interrupted E7 trial before reuse: %s\n' "$HA_ROOT/E7" >&2;exit 2
  fi
- if [[ $lane == talos ]];then
+ if [[ $lane == fix ]];then
+  # A fresh cluster of the fix build; preparation leaves its nodes running.
+  if test -f "$HA_ROOT/prepared";then for id in 1 2 3;do bash "$FIELD_SCRIPTS/ha-vm.sh" start "$id";done
+  else bash "$FIELD_SCRIPTS/prepare-ha-kuberoot.sh";touch "$HA_ROOT/prepared";fi
+ elif [[ $lane == talos ]];then
   # A finished preparation leaves the nodes stopped after a later trial; start them.
   if test -f "$HA_ROOT/prepared";then for id in 1 2 3;do bash "$FIELD_SCRIPTS/ha-vm.sh" start "$id";done
   else bash "$FIELD_SCRIPTS/prepare-ha-talos.sh";fi
@@ -22,7 +26,7 @@ for lane in main talos k3s;do
  # Only the guest cluster's diagnostic namespace, never workshop tenant labels.
  kubectl label namespace field pod-security.kubernetes.io/enforce=privileged --overwrite
  case $lane in
-  main) export REPLACE_HOOK=$FIELD_SCRIPTS/replace-kuberoot-node.sh ARTIFACT_DIR=$FIELD_ROOT/build-main/out/amd64 KUBEROOT_VERSION=0.1.0-field-main.1b29543;;
+  main|fix) export REPLACE_HOOK=$FIELD_SCRIPTS/replace-kuberoot-node.sh;;
   talos) export REPLACE_HOOK=$FIELD_SCRIPTS/replace-talos-node.sh;;
   k3s) export REPLACE_HOOK=$FIELD_SCRIPTS/replace-k3s-node.sh;;
  esac

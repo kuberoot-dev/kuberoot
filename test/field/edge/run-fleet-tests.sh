@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-source "$FIELD_SCRIPTS/select-product.sh" main
+source "$FIELD_SCRIPTS/select-product.sh" "${FLEET_LANE:-main}"
 directory=$FIELD_ROOT/results/E10-$PRODUCT
 if ! test -f "$directory/published";then
  if test -e "$directory";then printf 'Review interrupted fleet trial: %s\n' "$directory" >&2;exit 2;fi
