@@ -215,11 +215,11 @@ func (a *Agent) once(ctx context.Context, e *Enrollment) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("the node's authority: %w", err)
 	}
-	var lastErr error
+	var tried attempts
 	for _, server := range a.order(e.Servers) {
 		if !e.Enrolled {
 			if err := a.enroll(ctx, server, e, caPEM); err != nil {
-				lastErr = fmt.Errorf("enroll at %s: %w", server, err)
+				tried.add(fmt.Errorf("enroll at %s: %w", server, err))
 				continue
 			}
 			e.Enrolled, e.Token = true, ""
@@ -237,7 +237,7 @@ func (a *Agent) once(ctx context.Context, e *Enrollment) (bool, error) {
 		}
 		conn, err := dialCenter(ctx, server, e.CAHash, &identity)
 		if err != nil {
-			lastErr = fmt.Errorf("connect to %s: %w", server, err)
+			tried.add(fmt.Errorf("connect to %s: %w", server, err))
 			continue
 		}
 		since := time.Now()
@@ -248,10 +248,37 @@ func (a *Agent) once(ctx context.Context, e *Enrollment) (bool, error) {
 		a.mu.Unlock()
 		return true, fmt.Errorf("connection to %s closed after %s", server, time.Since(since).Round(time.Second))
 	}
-	if lastErr == nil {
-		lastErr = errors.New("no server to connect to")
+	return false, tried.err()
+}
+
+// refusal is a center's answer that turned the node away, as opposed to a
+// center that could not be reached.
+type refusal struct{ status, message string }
+
+func (r *refusal) Error() string { return r.status + ": " + r.message }
+
+// attempts keeps what to report after every server was tried. A replica that
+// answered and refused the node says more than one that could not be reached:
+// a standby replica does not listen, so with the refusal reported last the
+// status of a revoked node would only ever show a refused TCP connection.
+type attempts struct{ last, refused error }
+
+func (t *attempts) add(err error) {
+	t.last = err
+	var r *refusal
+	if errors.As(err, &r) {
+		t.refused = err
 	}
-	return false, lastErr
+}
+
+func (t *attempts) err() error {
+	switch {
+	case t.refused != nil:
+		return t.refused
+	case t.last != nil:
+		return t.last
+	}
+	return errors.New("no server to connect to")
 }
 
 // order puts the server whose connection ended last at the end.
@@ -318,7 +345,7 @@ func (a *Agent) enroll(ctx context.Context, server string, e *Enrollment, caPEM 
 	defer resp.Body.Close()
 	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(msg)))
+		return &refusal{resp.Status, strings.TrimSpace(string(msg))}
 	}
 	return nil
 }
@@ -357,7 +384,7 @@ func dialCenter(ctx context.Context, server, pin string, identity *tls.Certifica
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		conn.Close()
-		return nil, fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(msg)))
+		return nil, &refusal{resp.Status, strings.TrimSpace(string(msg))}
 	}
 	_ = conn.SetDeadline(time.Time{})
 	return &bufferedConn{Conn: conn, r: br}, nil

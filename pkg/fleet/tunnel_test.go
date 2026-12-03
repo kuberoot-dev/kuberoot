@@ -335,3 +335,25 @@ func waitAgentServer(t *testing.T, a *Agent, server string) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
+
+// A node the center no longer knows keeps reporting that refusal, whichever
+// of its servers it tried last: a standby replica does not listen at all.
+func TestReportsRefusalOverUnreachableReplica(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f, api := newTestFleet(t, ctx)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := ln.Addr().String()
+	ln.Close()
+	a := f.agent(api)
+	for _, servers := range [][]string{{f.addr, closed}, {closed, f.addr}} {
+		e := &Enrollment{Name: "shop-1", Enrolled: true, CAHash: f.centerPin, Servers: servers}
+		connected, err := a.once(ctx, e)
+		if connected || err == nil || !strings.Contains(err.Error(), "is not an enrolled node") {
+			t.Errorf("servers %v: connected %v, error %v", servers, connected, err)
+		}
+	}
+}
