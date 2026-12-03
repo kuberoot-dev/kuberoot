@@ -2,10 +2,10 @@
 # E3 must finish first. Injector setup is outside the timed storage experiment.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-for lane in release main k3s talos release-testkey; do
+for lane in ${LANES:-release main k3s talos release-testkey}; do
  source "$FIELD_SCRIPTS/select-product.sh" "$lane"
  unset STORAGE_UPGRADE_HOOK GOOD_BUNDLE_URL GOOD_BUNDLE_SHA256
- if [[ $lane == main || $lane == release-testkey ]];then source "$FIELD_SCRIPTS/select-good-bundle.sh" "$lane";fi
+ if [[ $lane == main || $lane == fix || $lane == release-testkey ]];then source "$FIELD_SCRIPTS/select-good-bundle.sh" "$lane";fi
  original=$VM_DIR
  export VM_DIR=$FIELD_ROOT/storage-golden-$lane
  if ! test -f "$VM_DIR/prepared"; then

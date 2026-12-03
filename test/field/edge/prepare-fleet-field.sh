@@ -3,7 +3,7 @@
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 require_stand
-: "${PYTHON_IMAGE:?pinned workload image}"
+: "${PYTHON_IMAGE:?pinned workload image}" "${ARTIFACT_DIR:?}" "${KUBEROOT_VERSION:?}"
 F=$FIELD_ROOT/fleet-field
 mkdir "$F"
 # A clean, immutable gateway backing is made at a stage boundary. Never clone
@@ -53,8 +53,8 @@ for id in 1 2 3; do
  ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$F/gateway-known-hosts" -i "$FIELD_ROOT/gateway/key" -p "2230$id" -N -f \
   -L "127.0.0.1:2951$id:10.78.0.11:50000" -L "127.0.0.1:2941$id:10.78.0.11:6443" observer@127.0.0.1
 done
-mkimage -arch amd64 -version 0.1.0-field-main.1b29543 -artifacts "$FIELD_ROOT/build-main/out/amd64" -trust "$F/trust" -out "$F/media.img" -args 'kuberoot.nameserver=10.78.0.1'
-mkimage -arch amd64 -version 0.1.0-field-main.1b29543 -artifacts "$FIELD_ROOT/build-main/out/amd64" -trust "$F/trust" -out "$F/center-media.img" -args 'kuberoot.nameserver=10.0.2.3'
+mkimage -arch amd64 -version "$KUBEROOT_VERSION" -artifacts "$ARTIFACT_DIR" -trust "$F/trust" -out "$F/media.img" -args 'kuberoot.nameserver=10.78.0.1'
+mkimage -arch amd64 -version "$KUBEROOT_VERSION" -artifacts "$ARTIFACT_DIR" -trust "$F/trust" -out "$F/center-media.img" -args 'kuberoot.nameserver=10.0.2.3'
 export KUBECONFIG=$F/trust/admin.kubeconfig
 for id in 0 1 2 3; do
  role=site;port=2951$id;[[ $id != 0 ]] || { role=center;port=29500; }
