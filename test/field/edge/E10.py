@@ -17,6 +17,13 @@ def kube(*args,visible=False,config=None):
  if r.returncode:raise RuntimeError(r.stderr)
  return r.stdout
 def gateway(i,cmd):return subprocess.run([str(s/'fleet-gateway-command.sh'),str(i),cmd],text=True,capture_output=True,timeout=30)
+# A site's observer file and record list outlast the 30 s command timeout as
+# text through SSH and QEMU user networking; pull them gzip-compressed.
+def pull(i,cmd):
+ import gzip
+ r=subprocess.run([str(s/'fleet-gateway-command.sh'),str(i),cmd+' | gzip -c'],capture_output=True,timeout=300)
+ assert r.returncode==0,r.stderr.decode(errors='replace')[:300]
+ return gzip.decompress(r.stdout).decode()
 def network(i,mode):
  typed(['bash',str(s/'fleet-wan-impairment.sh'),str(i),mode]);subprocess.run(['bash',str(s/'fleet-wan-impairment.sh'),str(i),mode],check=True)
 def snapshot():
@@ -87,8 +94,8 @@ try:
  if not metrics['revoked_site_rejected']:errors.append('revoked site reconnect rejection not established')
  for i in observers:
   gateway(i,f'touch /home/observer/E10-site-{i}.stop');time.sleep(3)
-  (d/f'site-{i}-observer.jsonl').write_text(gateway(i,f'cat /home/observer/E10-site-{i}.jsonl').stdout)
-  r=gateway(i,'curl --fail --max-time 20 http://10.78.0.11:30081/records');(d/f'site-{i}-records').write_text(r.stdout)
+  (d/f'site-{i}-observer.jsonl').write_text(pull(i,f'cat /home/observer/E10-site-{i}.jsonl'))
+  (d/f'site-{i}-records').write_text(pull(i,'curl --fail --silent --show-error --max-time 120 -o /tmp/field-records http://10.78.0.11:30081/records && cat /tmp/field-records'))
   check=subprocess.run(['python3',str(s/'check-records.py'),str(d/f'site-{i}-observer.jsonl'),str(d/f'site-{i}-records')],text=True,capture_output=True);metrics[f'site_{i}_durability']=json.loads(check.stdout)
   if check.returncode:errors.append(f'site {i} lost/corrupted acknowledged records')
   samples=[json.loads(x) for x in (d/f'site-{i}-observer.jsonl').read_text().splitlines()]
