@@ -25,6 +25,13 @@ def pull_observer(name):
  import gzip
  r=subprocess.run([G,f'gzip -c /home/observer/{name}.jsonl'],capture_output=True,timeout=300,check=True)
  return gzip.decompress(r.stdout).decode()
+# The record list after 75 minutes outlasts the 30 s command timeout as text;
+# fetch it on the gateway and pull it compressed, like the observer file.
+def pull_records():
+ import gzip
+ r=subprocess.run([G,'curl --fail --silent --show-error --max-time 120 -o /tmp/field-records http://10.78.0.11:30081/records && gzip -c /tmp/field-records'],capture_output=True,timeout=300)
+ assert r.returncode==0,r.stderr.decode(errors='replace')[:300]
+ return gzip.decompress(r.stdout).decode()
 def network(mode):
  typed(['date','-u']);subprocess.run(['date','-u']);typed(['bash',str(s/'wan-impairment.sh'),mode]);subprocess.run(['bash',str(s/'wan-impairment.sh'),mode],check=True)
 def counters():
@@ -93,7 +100,7 @@ try:
   (d/'bundle-requests.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in rows));metrics['range_requests']=sum(bool(r.get('range')) for r in rows)
  gateway(f'touch /home/observer/{name}.stop');time.sleep(4)
  (d/'observer.jsonl').write_text(pull_observer(name))
- r=gateway('curl --fail --max-time 20 http://10.78.0.11:30081/records');(d/'records').write_text(r.stdout)
+ (d/'records').write_text(pull_records())
  check=subprocess.run(['python3',str(s/'check-records.py'),str(d/'observer.jsonl'),str(d/'records')],text=True,capture_output=True);metrics.update(json.loads(check.stdout))
  if check.returncode:errors.append('acknowledged records lost or corrupt')
  samples=[json.loads(x) for x in (d/'observer.jsonl').read_text().splitlines()];metrics['service_failed']=sum(r['kind'] in ['http','append'] and not r.get('ok') for r in samples)
