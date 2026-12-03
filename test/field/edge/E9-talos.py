@@ -13,6 +13,13 @@ def pull_observer(name):
  import gzip
  r=subprocess.run([G,f'gzip -c /home/observer/{name}.jsonl'],capture_output=True,timeout=300,check=True)
  return gzip.decompress(r.stdout).decode()
+# The record list after 75 minutes outlasts the 30 s command timeout as text;
+# fetch it on the gateway and pull it compressed, like the observer file.
+def pull_records():
+ import gzip
+ r=subprocess.run([G,'curl --fail --silent --show-error --max-time 120 -o /tmp/field-records http://10.78.0.11:30081/records && gzip -c /tmp/field-records'],capture_output=True,timeout=300)
+ assert r.returncode==0,r.stderr.decode(errors='replace')[:300]
+ return gzip.decompress(r.stdout).decode()
 def network(mode):
  typed(['date','-u']);subprocess.run(['date','-u']);typed(['bash',s/'wan-impairment.sh',mode]);subprocess.run(['bash',str(s/'wan-impairment.sh'),mode],check=True)
 def kube(*args):
@@ -65,7 +72,7 @@ try:
  network('blackhole');metrics.update({'connected_seconds':connected_seconds,'forwarded_download_ipv4_bytes':t.counter(),'requested_cut_reached':bool(metrics.get('requested_cut_reached')),'native_layer_percent_final':native_percent,'verified_install_observed':verified_seen,'unverified_boot_observed':unverified_boot,'native_upgrade_exit':process.poll()})
  if unverified_boot:errors.append('new boot observed before native verified installation completed')
  gateway(f'touch /home/observer/{name}.stop');time.sleep(4);(d/'observer.jsonl').write_text(pull_observer(name))
- r=gateway('curl --fail --max-time 20 http://10.78.0.11:30081/records');assert r.returncode==0,r.stderr;(d/'records').write_text(r.stdout)
+ (d/'records').write_text(pull_records())
  check=subprocess.run(['python3',str(s/'check-records.py'),str(d/'observer.jsonl'),str(d/'records')],text=True,capture_output=True);metrics.update(json.loads(check.stdout))
  if check.returncode:errors.append('acknowledged records lost or corrupt')
  rows=[json.loads(x) for x in (d/'observer.jsonl').read_text().splitlines()];metrics['service_failed']=sum(r['kind'] in ['http','append'] and not r.get('ok') for r in rows)
