@@ -34,10 +34,16 @@ IP=10.10.0.11
 log() { echo "=== $(date -u +%H:%M:%S) $*" | tee -a "$V/summary.log"; }
 fail() {
   log "FAIL: $*"
-  for s in kube-apiserver kuberoot-node kube-controller-manager kuberoot-router kuberoot-devices; do
-    echo "##### $s"
-    nk get --raw "/apis/node.kuberoot.dev/v1alpha1/nodeservices/$s/log" 2>&1 | tail -60
-  done >"$V/diagnose.log" 2>&1 || true
+  {
+    for s in kube-apiserver kuberoot-node kube-controller-manager kuberoot-router kuberoot-devices; do
+      echo "##### $s"
+      nk get --raw "/apis/node.kuberoot.dev/v1alpha1/nodeservices/$s/log" 2>&1 | grep -v 'list nodes' | tail -200
+    done
+    echo "##### crds"; ck get crd -o yaml 2>&1 | grep -E '^  name:|^    name:|type:|status:|reason:|message:'
+    echo "##### apiservices"; ck get apiservices 2>&1
+    echo "##### api-resources"; ck api-resources 2>&1
+    echo "##### /apis"; ck get --raw /apis 2>&1
+  } >"$V/diagnose.log" 2>&1 || true
   exit 1
 }
 until_ok() {

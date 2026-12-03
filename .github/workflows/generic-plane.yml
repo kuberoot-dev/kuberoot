@@ -15,6 +15,9 @@ on:
       before_ref:
         description: commit or branch the "before" images are built from
         default: main
+      images_run_id:
+        description: take the images from this earlier run instead of building them
+        default: ""
   pull_request:
     paths:
       - build/generic-apiserver/**
@@ -30,6 +33,7 @@ on:
       - .github/workflows/generic-plane.yml
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: generic-plane-${{ github.ref }}
   cancel-in-progress: true
@@ -52,6 +56,7 @@ jobs:
 
   image:
     needs: refs
+    if: (inputs.images_run_id || '47208736910') == ''
     strategy:
       fail-fast: false
       matrix:
@@ -121,6 +126,8 @@ jobs:
         with:
           name: kuberoot-apiserver
           path: bin
+          run-id: ${{ inputs.images_run_id || '47208736910' }}
+          github-token: ${{ github.token }}
       - name: binaries
         run: |
           . <(grep -E '^(K8S|KINE|ETCD)_VERSION=' build/components.env)
@@ -176,6 +183,8 @@ jobs:
         with:
           name: image-${{ matrix.distro }}-${{ matrix.which }}
           path: image
+          run-id: ${{ inputs.images_run_id || '47208736910' }}
+          github-token: ${{ github.token }}
       - name: tools
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
