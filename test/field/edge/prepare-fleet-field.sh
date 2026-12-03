@@ -41,13 +41,15 @@ import json,subprocess,sys
 subprocess.run(json.load(open(sys.argv[1])),check=True)
 PY
 # Unprivileged site NAT gateways share immutable base blocks, not active state.
+# The base carries the shared gateway's DHCP leases; a lease held by an earlier
+# DUT's MAC would keep 10.78.0.11 from the site, so each clone starts empty.
 for id in 1 2 3; do
  bash "$FIELD_SCRIPTS/fleet-field-vm.sh" gateway "$id"
  for attempt in $(seq 1 120); do
   if "$FIELD_SCRIPTS/fleet-gateway-command.sh" "$id" 'true'; then break;fi
   sleep 2
  done
- "$FIELD_SCRIPTS/fleet-gateway-command.sh" "$id" "sudo sed -i 's/52:54:00:78:00:01/52:54:00:81:00:0$id/' /etc/dnsmasq.d/field.conf; sudo systemctl restart dnsmasq; sudo nft flush chain inet impairment forward; sudo nft delete chain inet impairment dns_output 2>/dev/null || true; sudo tc qdisc del dev wan0 root 2>/dev/null || true; sudo tc qdisc del dev wan0 ingress 2>/dev/null || true"
+ "$FIELD_SCRIPTS/fleet-gateway-command.sh" "$id" "sudo sed -i 's/52:54:00:78:00:01/52:54:00:81:00:0$id/' /etc/dnsmasq.d/field.conf; sudo systemctl stop dnsmasq; sudo truncate -s 0 /var/lib/misc/dnsmasq.leases; sudo systemctl start dnsmasq; sudo nft flush chain inet impairment forward; sudo nft delete chain inet impairment dns_output 2>/dev/null || true; sudo tc qdisc del dev wan0 root 2>/dev/null || true; sudo tc qdisc del dev wan0 ingress 2>/dev/null || true"
  ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$F/gateway-known-hosts" -i "$FIELD_ROOT/gateway/key" -p "2230$id" -N -f \
   -L "127.0.0.1:2951$id:10.78.0.11:50000" -L "127.0.0.1:2941$id:10.78.0.11:6443" observer@127.0.0.1
 done
