@@ -47,13 +47,16 @@ spec:
         # kine's own floor of 1000 revisions kept a quiet cluster's old
         # versions for hours, so list continuations never expired.
         - --compact-min-retain=100
+      # The generic control plane of KEP-4080 (docs/generic-control-plane.md):
+      # the API without pods, nodes, services or their admission plugins. The
+      # node API and its webhook are found at the node's own address.
       - name: kube-apiserver
         args:
-        - /usr/bin/kube-apiserver
+        - /usr/bin/kuberoot-apiserver
         - --etcd-servers=unix:///run/kine/kine.sock
         - --advertise-address={{.Node.IP}}
         - --secure-port=6443
-        - --service-cluster-ip-range={{.Net.Service}}
+        - --service-endpoint=kube-system/kuberoot-node={{.Node.IP}}
         - --client-ca-file={{pki "ca.crt"}}
         - --tls-cert-file={{pki "apiserver.crt"}}
         - --tls-private-key-file={{pki "apiserver.key"}}
@@ -73,7 +76,6 @@ spec:
         - --requestheader-extra-headers-prefix=X-Remote-Extra-
         - --proxy-client-cert-file={{pki "front-proxy-client.crt"}}
         - --proxy-client-key-file={{pki "front-proxy-client.key"}}
-        - --enable-aggregator-routing=true
       # Garbage collection, namespaces and service account tokens.
       - name: kube-controller-manager
         after: apiserver

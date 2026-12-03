@@ -36,6 +36,12 @@ if [ "${KUBEROOT_DISTRO:-edge}" = slim ]; then
 elif [ "$ARCH" = riscv64 ]; then
   "$ROOT/scripts/build-kubernetes.sh" "$ARCH"
 fi
+# Distributions without containers run the generic control plane of KEP-4080
+# in kube-apiserver's place (docs/generic-control-plane.md).
+rm -f "$OUT/kuberoot-apiserver"
+if grep -q '/usr/bin/kuberoot-apiserver' "$ROOT/distros/${KUBEROOT_DISTRO:-edge}/profile.yaml" 2>/dev/null; then
+  "$ROOT/scripts/build-generic-apiserver.sh" "$ARCH"
+fi
 
 # The upstream kubelet is linked against glibc: carry just its runtime. The
 # builder's own for its architecture; another's from Debian's package of it.

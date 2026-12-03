@@ -1,0 +1,328 @@
+// kuberoot-apiserver is the generic control plane of KEP-4080: the sample in
+// k8s.io/kubernetes/pkg/controlplane/apiserver/samples/generic, an API server
+// with namespaces, secrets, config maps, service accounts, events, quotas,
+// RBAC, leases, admission configuration, flow control, CRDs and aggregation,
+// but no pods, nodes, services or workload controllers.
+//
+// The sample resolves the Service an APIService or a webhook names through
+// cluster DNS and leaves remote APIServices without an availability check,
+// since a generic control plane has neither Services nor EndpointSlices. A
+// kuberoot node has no cluster DNS, and its node API is served by a process of
+// the node itself, so this wrapper adds two things and nothing else:
+//
+//   - --service-endpoint namespace/name=host[:port] names where a Service
+//     lives; webhooks, CRD conversion and the aggregator all resolve through it;
+//   - a controller that asks each remote APIService for its discovery document,
+//     as the upstream remote availability controller does, and records the
+//     outcome in its Available condition, without which the aggregator refuses
+//     to proxy to it.
+//
+// It is compiled inside the Kubernetes source tree by
+// scripts/build-generic-apiserver.sh.
+package main
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	apiextensionsapiserver "k8s.io/apiextensions-apiserver/pkg/apiserver"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	utilerrors "k8s.io/apimachinery/pkg/util/errors"
+	utilnet "k8s.io/apimachinery/pkg/util/net"
+	genericapiserver "k8s.io/apiserver/pkg/server"
+	utilfeature "k8s.io/apiserver/pkg/util/feature"
+	"k8s.io/apiserver/pkg/util/webhook"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/transport"
+	"k8s.io/component-base/cli"
+	cliflag "k8s.io/component-base/cli/flag"
+	"k8s.io/component-base/cli/globalflag"
+	"k8s.io/component-base/logs"
+	logsapi "k8s.io/component-base/logs/api/v1"
+	_ "k8s.io/component-base/logs/json/register"
+	_ "k8s.io/component-base/metrics/prometheus/clientgo"
+	_ "k8s.io/component-base/metrics/prometheus/version"
+	"k8s.io/component-base/term"
+	"k8s.io/component-base/version"
+	"k8s.io/component-base/version/verflag"
+	"k8s.io/klog/v2"
+	apiregistrationv1 "k8s.io/kube-aggregator/pkg/apis/apiregistration/v1"
+	apiregistrationv1helper "k8s.io/kube-aggregator/pkg/apis/apiregistration/v1/helper"
+	aggregatorscheme "k8s.io/kube-aggregator/pkg/apiserver/scheme"
+	aggregatorclient "k8s.io/kube-aggregator/pkg/client/clientset_generated/clientset"
+
+	"k8s.io/kubernetes/pkg/api/legacyscheme"
+	"k8s.io/kubernetes/pkg/controlplane"
+	controlplaneapiserver "k8s.io/kubernetes/pkg/controlplane/apiserver"
+	"k8s.io/kubernetes/pkg/controlplane/apiserver/options"
+	"k8s.io/kubernetes/pkg/controlplane/apiserver/samples/generic/server"
+	_ "k8s.io/kubernetes/pkg/features"
+	generatedopenapi "k8s.io/kubernetes/pkg/generated/openapi"
+)
+
+func main() {
+	os.Exit(cli.Run(newCommand()))
+}
+
+func newCommand() *cobra.Command {
+	s := server.NewOptions()
+	var endpoints []string
+	cmd := &cobra.Command{
+		Use: "kuberoot-apiserver",
+		Long: `kuberoot-apiserver serves the Kubernetes API without the container domain:
+the generic control plane of KEP-4080, with Services that APIServices and
+webhooks name resolved from --service-endpoint.`,
+		SilenceUsage: true,
+		PersistentPreRunE: func(*cobra.Command, []string) error {
+			rest.SetDefaultWarningHandler(rest.NoWarnings{})
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			verflag.PrintAndExitIfRequested()
+			if err := logsapi.ValidateAndApply(s.Logs, utilfeature.DefaultFeatureGate); err != nil {
+				return err
+			}
+			cliflag.PrintFlags(cmd.Flags())
+			resolver, err := newStaticResolver(endpoints)
+			if err != nil {
+				return err
+			}
+			ctx := genericapiserver.SetupSignalContext()
+			completed, err := s.Complete(ctx, []string{}, []net.IP{})
+			if err != nil {
+				return err
+			}
+			if errs := completed.Validate(); len(errs) != 0 {
+				return utilerrors.NewAggregate(errs)
+			}
+			utilfeature.DefaultMutableFeatureGate.AddMetrics()
+			return run(ctx, completed, resolver)
+		},
+		Args: cobra.NoArgs,
+	}
+	var fss cliflag.NamedFlagSets
+	s.AddFlags(&fss)
+	fss.FlagSet("kuberoot").StringSliceVar(&endpoints, "service-endpoint", nil,
+		"namespace/name=host[:port]: where the Service an APIService, a webhook or a CRD conversion names is served. "+
+			"Without a port the Service's own port is used. Services not listed resolve as name.namespace.svc.")
+	verflag.AddFlags(fss.FlagSet("global"))
+	globalflag.AddGlobalFlags(fss.FlagSet("global"), cmd.Name(), logs.SkipLoggingConfigurationFlags())
+	for _, f := range fss.FlagSets {
+		cmd.Flags().AddFlagSet(f)
+	}
+	cols, _, _ := term.TerminalSize(cmd.OutOrStdout())
+	cliflag.SetUsageAndHelpFunc(cmd, fss, cols)
+	return cmd
+}
+
+func run(ctx context.Context, opts options.CompletedOptions, resolver *staticResolver) error {
+	klog.InfoS("kuberoot-apiserver", "version", version.Get().GitVersion)
+	config, err := newConfig(opts, resolver)
+	if err != nil {
+		return err
+	}
+	completed, err := config.Complete()
+	if err != nil {
+		return err
+	}
+	aggregator, err := server.CreateServerChain(completed)
+	if err != nil {
+		return err
+	}
+	check := &availability{resolver: resolver, certFile: opts.ProxyClientCertFile, keyFile: opts.ProxyClientKeyFile}
+	aggregator.GenericAPIServer.AddPostStartHookOrDie("kuberoot-apiservice-availability", func(hc genericapiserver.PostStartHookContext) error {
+		client, err := aggregatorclient.NewForConfig(hc.LoopbackClientConfig)
+		if err != nil {
+			return err
+		}
+		go check.run(hc, client)
+		return nil
+	})
+	prepared, err := aggregator.PrepareRun()
+	if err != nil {
+		return err
+	}
+	return prepared.Run(ctx)
+}
+
+// newConfig is server.NewConfig of the sample with the resolver replaced.
+func newConfig(opts options.CompletedOptions, resolver *staticResolver) (*server.Config, error) {
+	c := &server.Config{Options: opts}
+	genericConfig, versionedInformers, storageFactory, err := controlplaneapiserver.BuildGenericConfig(
+		opts,
+		[]*runtime.Scheme{legacyscheme.Scheme, apiextensionsapiserver.Scheme, aggregatorscheme.Scheme},
+		controlplane.DefaultGenericAPIResourceConfigSource(),
+		generatedopenapi.GetOpenAPIDefinitions,
+		nil,
+	)
+	if err != nil {
+		return nil, err
+	}
+	kubeAPIs, pluginInitializer, err := controlplaneapiserver.CreateConfig(opts, genericConfig, versionedInformers, nil, storageFactory, resolver, nil)
+	if err != nil {
+		return nil, err
+	}
+	c.ControlPlane = kubeAPIs
+	authInfoResolver := webhook.NewDefaultAuthenticationInfoResolverWrapper(kubeAPIs.ProxyTransport, kubeAPIs.Generic.EgressSelector, kubeAPIs.Generic.LoopbackClientConfig, kubeAPIs.Generic.TracerProvider)
+	c.APIExtensions, err = controlplaneapiserver.CreateAPIExtensionsConfig(*kubeAPIs.Generic, kubeAPIs.VersionedInformers, pluginInitializer, opts, 3, resolver, authInfoResolver)
+	if err != nil {
+		return nil, err
+	}
+	c.Aggregator, err = controlplaneapiserver.CreateAggregatorConfig(*kubeAPIs.Generic, opts, kubeAPIs.VersionedInformers, resolver, kubeAPIs.ProxyTransport, kubeAPIs.Extra.PeerProxy, pluginInitializer)
+	if err != nil {
+		return nil, err
+	}
+	// The upstream controller watches Services and EndpointSlices, which a
+	// generic control plane does not serve; availability is checked below.
+	c.Aggregator.ExtraConfig.DisableRemoteAvailableConditionController = true
+	return c, nil
+}
+
+// staticResolver maps Services to the addresses given on the command line.
+type staticResolver struct {
+	hosts    map[string]string
+	fallback webhook.ServiceResolver
+}
+
+func newStaticResolver(specs []string) (*staticResolver, error) {
+	r := &staticResolver{hosts: map[string]string{}, fallback: webhook.NewDefaultServiceResolver()}
+	for _, spec := range specs {
+		key, host, ok := strings.Cut(spec, "=")
+		ns, name, ok2 := strings.Cut(key, "/")
+		if !ok || !ok2 || ns == "" || name == "" || host == "" {
+			return nil, fmt.Errorf("--service-endpoint %q: want namespace/name=host[:port]", spec)
+		}
+		r.hosts[ns+"/"+name] = host
+	}
+	return r, nil
+}
+
+func (r *staticResolver) ResolveEndpoint(namespace, name string, port int32) (*url.URL, error) {
+	host, ok := r.hosts[namespace+"/"+name]
+	if !ok {
+		return r.fallback.ResolveEndpoint(namespace, name, port)
+	}
+	if _, _, err := net.SplitHostPort(host); err != nil {
+		host = net.JoinHostPort(host, strconv.Itoa(int(port)))
+	}
+	return &url.URL{Scheme: "https", Host: host}, nil
+}
+
+// availability records whether each remote APIService answers discovery.
+type availability struct {
+	resolver          *staticResolver
+	certFile, keyFile string
+}
+
+func (a *availability) run(ctx context.Context, client aggregatorclient.Interface) {
+	t := time.NewTicker(10 * time.Second)
+	defer t.Stop()
+	for {
+		a.sync(ctx, client)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (a *availability) sync(ctx context.Context, client aggregatorclient.Interface) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	list, err := client.ApiregistrationV1().APIServices().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		klog.ErrorS(err, "list APIServices")
+		return
+	}
+	for i := range list.Items {
+		svc := &list.Items[i]
+		if svc.Spec.Service == nil {
+			continue // local: the upstream local controller marks these
+		}
+		cond := a.check(ctx, svc)
+		cur := apiregistrationv1helper.GetAPIServiceConditionByType(svc, apiregistrationv1.Available)
+		if cur != nil && cur.Status == cond.Status && cur.Reason == cond.Reason && cur.Message == cond.Message {
+			continue
+		}
+		if cur != nil && cur.Status == cond.Status {
+			cond.LastTransitionTime = cur.LastTransitionTime
+		}
+		updated := svc.DeepCopy()
+		apiregistrationv1helper.SetAPIServiceCondition(updated, cond)
+		if _, err := client.ApiregistrationV1().APIServices().UpdateStatus(ctx, updated, metav1.UpdateOptions{}); err != nil {
+			klog.ErrorS(err, "update APIService status", "name", svc.Name)
+			continue
+		}
+		klog.InfoS("APIService availability", "name", svc.Name, "status", cond.Status, "reason", cond.Reason, "message", cond.Message)
+	}
+}
+
+func (a *availability) check(ctx context.Context, svc *apiregistrationv1.APIService) apiregistrationv1.APIServiceCondition {
+	cond := apiregistrationv1.APIServiceCondition{
+		Type: apiregistrationv1.Available, Status: apiregistrationv1.ConditionTrue,
+		Reason: "Passed", Message: "all checks passed", LastTransitionTime: metav1.Now(),
+	}
+	fail := func(reason string, err error) apiregistrationv1.APIServiceCondition {
+		cond.Status, cond.Reason, cond.Message = apiregistrationv1.ConditionFalse, reason, err.Error()
+		return cond
+	}
+	ref := svc.Spec.Service
+	port := int32(443)
+	if ref.Port != nil {
+		port = *ref.Port
+	}
+	u, err := a.resolver.ResolveEndpoint(ref.Namespace, ref.Name, port)
+	if err != nil {
+		return fail("ServiceNotResolved", err)
+	}
+	var cert, key []byte
+	if a.certFile != "" && a.keyFile != "" {
+		if cert, err = os.ReadFile(a.certFile); err == nil {
+			key, err = os.ReadFile(a.keyFile)
+		}
+		if err != nil {
+			return fail("ProxyClientCertificate", err)
+		}
+	}
+	rt, err := transport.New(&transport.Config{TLS: transport.TLSConfig{
+		Insecure:   svc.Spec.InsecureSkipTLSVerify,
+		ServerName: ref.Name + "." + ref.Namespace + ".svc",
+		CertData:   cert, KeyData: key, CAData: svc.Spec.CABundle,
+	}})
+	if err != nil {
+		return fail("TransportError", err)
+	}
+	defer utilnet.CloseIdleConnectionsFor(rt)
+	hc := &http.Client{Transport: rt, Timeout: 5 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if svc.Name == "v1." {
+		u.Path = "/api/" + svc.Spec.Version
+	} else {
+		u.Path = "/apis/" + svc.Spec.Group + "/" + svc.Spec.Version
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return fail("FailedDiscoveryCheck", err)
+	}
+	transport.SetAuthProxyHeaders(req, "system:kube-aggregator", "", []string{"system:masters"}, nil)
+	resp, err := hc.Do(req)
+	if err != nil {
+		return fail("FailedDiscoveryCheck", fmt.Errorf("failing or missing response from %v: %w", u, err))
+	}
+	resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return fail("FailedDiscoveryCheck", fmt.Errorf("bad status from %v: %d", u, resp.StatusCode))
+	}
+	return cond
+}
