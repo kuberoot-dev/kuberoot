@@ -43,6 +43,11 @@ fail() {
     echo "##### apiservices"; ck get apiservices 2>&1
     echo "##### api-resources"; ck api-resources 2>&1
     echo "##### /apis"; ck get --raw /apis 2>&1
+    echo "##### workqueue metrics"; ck get --raw /metrics 2>&1 | grep -E 'workqueue_(adds_total|depth|retries_total|unfinished_work_seconds|longest_running_processor_seconds)\{name="(crdEstablishing|crd_naming_condition_controller|DiscoveryController|crd_autoregistration_controller)"'
+    echo "##### readyz"; ck get --raw '/readyz?verbose' 2>&1
+    echo "##### nudge"; ck annotate crd routes.router.kuberoot.dev e2e/nudge="$(date +%s)" --overwrite 2>&1; sleep 15
+    ck get crd routes.router.kuberoot.dev -o jsonpath='{.status.conditions}' 2>&1; echo
+    ck get --raw /metrics 2>&1 | grep -E 'workqueue_(adds_total|depth)\{name="crdEstablishing"' 
   } >"$V/diagnose.log" 2>&1 || true
   exit 1
 }
