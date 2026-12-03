@@ -9,6 +9,11 @@ def run(args,**kwargs):
  return subprocess.run([str(x) for x in args],check=True,**kwargs)
 def kube(*args):return subprocess.run(['kubectl','--request-timeout=10s',*args],env=env,text=True,capture_output=True,timeout=15)
 def talos(*args,**kw):return run(base+list(args),**kw)
+# A booting machine accepts the forwarded port before its API answers; one
+# attempt that hangs is a failed attempt, not a failed trial.
+def attempt(cmd):
+ try:return subprocess.run(cmd,capture_output=True,text=True,timeout=15)
+ except subprocess.TimeoutExpired:return subprocess.CompletedProcess(cmd,124,'','attempt timed out after 15 seconds')
 # The observer opens its output exclusively; each attempt gets its own file.
 snapshot_name='E8-talos-snapshot-'+str(int(__import__('time').time()))
 def boot(directory,iso=False):
@@ -45,12 +50,12 @@ try:
   vga=subprocess.Popen(['python3',str(s/'vga-capture.py'),'--qmp',str(new/'qmp.sock'),'--output',str(d/'vga'),'--stop-file',str(d/'serial.stop'),'--seconds','1500','--interval','2'],stdout=(d/'vga-capture.log').open('w'),stderr=subprocess.STDOUT)
  # Native initial unconfigured machine API. No enrolled TLS verification bypass.
  for _ in range(150):
-  r=subprocess.run(['talosctl','--nodes','127.0.0.1:15000','apply-config','--insecure','--file',str(golden/'config/controlplane-fixed.yaml')],capture_output=True,text=True,timeout=15)
+  r=attempt(['talosctl','--nodes','127.0.0.1:15000','apply-config','--insecure','--file',str(golden/'config/controlplane-fixed.yaml')])
   if r.returncode==0:break
   time.sleep(2)
  else:raise RuntimeError('blank Talos machine configuration failed')
  for _ in range(180):
-  r=subprocess.run(base+['version'],capture_output=True,text=True,timeout=15)
+  r=attempt(base+['version'])
   if r.returncode==0:break
   time.sleep(2)
  else:raise RuntimeError('authenticated machine API did not return')
