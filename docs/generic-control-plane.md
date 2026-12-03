@@ -30,7 +30,7 @@ APIService answers; without that check the aggregator never marks the
 APIService Available and answers every request to it with 503.
 
 `kuberoot-apiserver` (`build/generic-apiserver/main.go.in`) is the sample
-with two additions and nothing else:
+with two additions and one changed constant:
 
 - `--service-endpoint namespace/name=host[:port]` says where a Service is
   served. The aggregator, admission webhooks and CRD conversion webhooks all
@@ -40,11 +40,18 @@ with two additions and nothing else:
   the upstream remote availability controller does (with the front proxy's
   client certificate and the `system:kube-aggregator` identity), and records
   the outcome in the APIService's `Available` condition every ten seconds.
+- The CRD server is told that one API server serves the store, as
+  `kube-apiserver` is by its default `--apiserver-count`. The sample says
+  three, and the CRD server then queues each new CRD to be established after
+  five seconds. On the router and iot machines that delayed item at times
+  never reached the queue (its counter of additions stayed at zero) and the
+  CRDs stayed `Installing`, so the distribution's own kinds were not served;
+  with one they are queued at once.
 
 `scripts/build-generic-apiserver.sh` builds it inside the source tree of the
-Kubernetes release in `build/components.env`, static and stamped with that
-release's version, so it carries exactly the libraries of the
-`kube-apiserver` it replaces. `scripts/build-binaries.sh` builds it, and
+Kubernetes release in `build/components.env`, static, stamped with that release's
+version and with the build tags of the upstream release, so it carries
+exactly the libraries of the `kube-apiserver` it replaces. `scripts/build-binaries.sh` builds it, and
 `scripts/build-rootfs.sh` installs it instead of `kube-apiserver`, for every
 distribution whose profile starts `/usr/bin/kuberoot-apiserver`.
 
@@ -77,22 +84,28 @@ controllers work against the generic plane unchanged.
 
 ## Gaps
 
-These are the places where something in kuberoot still expects the container
-domain. None of them is on the path router or iot run today.
+These are the places where something in kuberoot expects the container
+domain. The first was on the path a router runs and is fixed here; the
+others are not on it.
 
+- `kuberoot-node` asked the cluster for its Nodes to find the other members
+  of the fleet, and did not remember a failure: on the generic plane every
+  request to the node API listed Nodes again and logged the NotFound,
+  several times a second. It now takes NotFound as a fleet of one and
+  caches it for ten seconds, like an answer. Its pod network, real-time
+  deadline and node label loops also read Nodes and Pods, but they start
+  only with `--routes-kubeconfig`, which the router and iot profiles do not
+  pass, and its upgrade health gate reads them with the kubelet's
+  credentials, which these nodes do not have.
 - `kuberoot-devices --advertise-address` publishes a Service and an
   EndpointSlice so that a Prometheus in the cluster can scrape the node. On
   the generic plane it logs the refusal every ten seconds. The iot profile
   does not pass the flag; a metrics scrape on such a node reads the address
   directly.
 - A role with `packages: true` registers the kubepkg image policy webhook
-  through a Service. kinit refuses that combination on the generic plane
-  with an error instead of an add-on apply that never succeeds. Neither
+  through a Service. On the generic plane kinit logs an error and leaves
+  the webhook out, instead of an add-on apply that never succeeds. Neither
   router nor iot runs packages.
-- `kuberoot-node` lists Nodes and Pods in its pod-network, real-time deadline
-  and upgrade health loops. Those loops run only where a kubelet is
-  configured, which router and iot do not have; on the generic plane a list
-  there would fail with NotFound instead of returning an empty list.
 - The root filesystem is shared by all distributions and still carries the
   kubelet, kube-proxy, kube-scheduler, containerd, runc and the CNI plugins,
   which router and iot never start. Only `kube-apiserver` was replaced here.
@@ -103,4 +116,101 @@ domain. None of them is on the path router or iot run today.
 
 ## Before and after
 
-FIGURES
+Two measurements compare the same Kubernetes release, v1.37.2, on both
+planes. `.github/workflows/generic-plane.yml` builds the router and iot
+images from the base of the change (kube-apiserver) and from its head
+(kuberoot-apiserver) and runs both.
+
+### The API server alone
+
+`hack/generic-plane/bench.sh` starts kine, the API server and the controller
+manager on a GitHub runner with the arguments of the router profile, applies
+the router's CRDs and waits 30 seconds. It then applies a fixed light load:
+100 ConfigMaps and 100 router Routes are created, three watches are opened,
+and every object is patched three times, four requests at a time. The table
+gives run 47224691073. Over three runs the API server's resident memory at
+rest stayed within 279 to 286 MB on kube-apiserver and within 202 to 219 MB
+on kuberoot-apiserver; the counts of goroutines, resources and keys did not
+change at all.
+
+| | kube-apiserver | kuberoot-apiserver | change |
+|---|---:|---:|---:|
+| binary size | 95.9 MB | 88.9 MB | −7% |
+| resources served (`kubectl api-resources`) | 80 | 39 | −41 |
+| start to `/readyz` | 2.28 s | 1.93 s | −15% |
+| resident memory at rest | 284.6 MB | 202.7 MB | −29% |
+| resident memory after the load | 291.5 MB | 214.7 MB | −26% |
+| goroutines at rest | 2586 | 1361 | −47% |
+| goroutines after the load | 2598 | 1373 | −47% |
+| keys in the store at rest | 219 | 198 | −21 |
+| keys in the store after the load | 422 | 401 | −21 |
+| controller manager, resident memory at rest | 82.5 MB | 78.4 MB | −5% |
+
+Both binaries are built from the same source tree of v1.37.2 with the build
+tags of the upstream release (`selinux,notest,grpcnotrace`): `kube-apiserver`
+built that way by the workflow is byte for byte the size of the released one,
+95,891,618 bytes. Without those tags the same `kube-apiserver` is 119 MB, which
+is why the first build of `kuberoot-apiserver`, without them, came out at
+111 MB. The time the load took varied more between runs (13 to 18 seconds)
+than between the planes, so it is not compared here.
+
+The resources that disappear are the whole container domain: pods, nodes,
+services, endpoints and EndpointSlices, deployments, replica sets, stateful
+sets, daemon sets, jobs and cron jobs, persistent volumes and claims, storage
+classes, CSI objects, volume attachments, ingresses and network policies,
+limit ranges, priority and runtime classes, pod disruption budgets, horizontal
+autoscalers, resource claims and slices, service CIDRs and IP addresses,
+component statuses and bindings. The keys that disappear from the store are
+objects that kube-apiserver creates at start for APIs the generic plane does
+not serve, such as the `kubernetes` Service and the default priority
+classes.
+
+### The router and the gateway on a machine
+
+`hack/e2e/generic-plane.sh` installs each image on a QEMU/KVM machine with
+two vCPUs and 2 GiB of memory and boots it from its disk. On every image it
+checks that the cluster API is ready, that the distribution's add-ons are
+applied and that `node.kuberoot.dev` is Available and answers through the
+cluster API. It then gives each distribution its job. The router receives an
+Interface with a second address on `eth1` and a Route through the API; the
+address answers ping from the host and the Route reports Applied. The gateway
+receives a Device that probes an HTTP server on the host, and
+`kuberoot-devices` reads it within five seconds. All four images passed.
+Sixty seconds later the run records the figures. The memory is the API
+server's cgroup as the node API reports it, and the objects are the sum over
+every resource that can be listed.
+
+| | router before | router after | iot before | iot after |
+|---|---:|---:|---:|---:|
+| resources served | 93 | 52 | 88 | 47 |
+| API server memory | 381.0 MB | 265.1 MB | 290.7 MB | 215.3 MB |
+| goroutines | 2695 | 1470 | 2583 | 1346 |
+| objects | 254 | 228 | 251 | 223 |
+
+The node serves more resources than the bench because the node API
+(`node.kuberoot.dev`, 11 resources) and the two intents CRDs are registered
+there too. The memory is lower by 116 MB on the router and by 75 MB on the
+gateway, about 30% and 26%.
+
+A restart of the API server took 63 seconds to `/readyz` on all four images.
+That time is set by the supervisor, which waits for the old process to stop,
+and not by the API server, so the bench's start-to-ready figure is the one
+that compares the planes.
+
+### Screencasts
+
+The resources a router serves, before and after:
+
+![kubectl api-resources on kube-apiserver](img/generic-plane/api-resources-before.gif)
+
+![kubectl api-resources on kuberoot-apiserver](img/generic-plane/api-resources-after.gif)
+
+The router at work on the generic plane: the node API registered through
+`--service-endpoint`, the Interface and the Route applied, the new address
+answering and the node's services running.
+
+![the router on kuberoot-apiserver](img/generic-plane/router-after.gif)
+
+The same scene on kube-apiserver is `img/generic-plane/router-before.gif`.
+The `.cast` files next to the GIFs are the asciinema recordings they were
+rendered from.
