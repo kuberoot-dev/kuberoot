@@ -151,7 +151,7 @@ jobs:
           . <(grep -E '^K8S_VERSION=' build/components.env)
           src=/mnt/work/src && mkdir -p $src
           curl -fsSL https://dl.k8s.io/release/$K8S_VERSION/kubernetes-src.tar.gz | tar -xz -C $src
-          (cd $src && GOFLAGS=-buildvcs=false CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o $GITHUB_WORKSPACE/bin/kube-apiserver.same-build ./cmd/kube-apiserver)
+          (cd $src && GOFLAGS=-buildvcs=false CGO_ENABLED=0 go build -tags=selinux,notest,grpcnotrace -trimpath -ldflags='-s -w' -o $GITHUB_WORKSPACE/bin/kube-apiserver.same-build ./cmd/kube-apiserver)
           ls -l bin
           for b in bin/kube-apiserver bin/kube-apiserver.same-build bin/kuberoot-apiserver; do echo "== $b"; go version -m $b | grep -E 'go1|build\s' ; done
       - name: profiles

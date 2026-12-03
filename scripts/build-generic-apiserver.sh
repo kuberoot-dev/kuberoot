@@ -3,7 +3,8 @@
 # (build/generic-apiserver/main.go.in), inside the pinned Kubernetes source
 # tree: the wrapper imports the sample and the control plane packages, which
 # are built from the release's own go.mod. Static, without cgo, stamped as
-# build-kubernetes.sh stamps the upstream binaries. Runs in the builder or in CI.
+# build-kubernetes.sh stamps the upstream binaries, with the build tags of
+# the upstream release (no gRPC tracing among them). Runs in the builder or in CI.
 # Usage: scripts/build-generic-apiserver.sh <arch>
 set -euo pipefail
 
@@ -47,5 +48,5 @@ for pkg in k8s.io/client-go/pkg/version k8s.io/component-base/version; do
   ldflags="$ldflags -X $pkg.gitTreeState=archive -X $pkg.buildDate=$date"
 done
 (cd "$src" && GOFLAGS=-buildvcs=false GOOS=linux GOARCH=$ARCH CGO_ENABLED=0 \
-  go build -p "${GO_BUILD_PARALLELISM:-4}" -trimpath -ldflags="$ldflags" -o "$OUT/kuberoot-apiserver" ./cmd/kuberoot-apiserver)
+  go build -p "${GO_BUILD_PARALLELISM:-4}" -tags=selinux,notest,grpcnotrace -trimpath -ldflags="$ldflags" -o "$OUT/kuberoot-apiserver" ./cmd/kuberoot-apiserver)
 echo "generic apiserver: Kubernetes $K8S_VERSION for $ARCH -> $OUT/kuberoot-apiserver ($(du -h "$OUT/kuberoot-apiserver" | cut -f1))"
