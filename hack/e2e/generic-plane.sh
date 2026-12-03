@@ -71,7 +71,7 @@ up() { # up [media image]
 }
 down() {
   local d=$V/n1
-  [ -f "$d/pid" ] && kill "$(cat "$d/pid")" 2>/dev/null || true
+  [ -f "$d/pid" ] && kill "$(cat "$d/pid" 2>/dev/null)" 2>/dev/null || true
   for _ in $(seq 30); do [ -f "$d/pid" ] && kill -0 "$(cat "$d/pid")" 2>/dev/null || break; sleep 1; done
   rm -f "$d/pid"
 }
@@ -111,37 +111,43 @@ log "add-ons applied; node.kuberoot.dev Available and served through the cluster
 # --- the distribution's own work --------------------------------------------
 if [ "$DISTRO" = router ]; then
   sudo ip addr add 192.168.77.2/24 dev e2ebr 2>/dev/null || true
-  ck apply -f - >/dev/null <<EOF
+  cat >"$V/router.yaml" <<EOF
 apiVersion: v1
 kind: List
 items:
 - {apiVersion: router.kuberoot.dev/v1alpha1, kind: Interface, metadata: {name: lan}, spec: {link: eth1, addresses: [$IP/24, 192.168.77.1/24]}}
 - {apiVersion: router.kuberoot.dev/v1alpha1, kind: Route, metadata: {name: lab}, spec: {destination: 198.51.100.0/24, gateway: 192.168.77.2, link: eth1}}
 EOF
+  # The CRDs may be created but not yet in discovery.
+  until_ok 120 ck apply -f "$V/router.yaml" || fail "router configuration refused: $(ck apply -f "$V/router.yaml" 2>&1)"
   until_ok 120 ping -c 1 -W 1 192.168.77.1 || fail "the address applied through the API does not answer"
-  route_ready() { ck get route.router.kuberoot.dev lab -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' | grep -q True; }
+  route_ready() { [ "$(ck get route.router.kuberoot.dev lab -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" = True ]; }
   until_ok 120 route_ready || fail "Route lab not Ready: $(ck get route.router.kuberoot.dev lab -o jsonpath='{.status}')"
   log "router: 192.168.77.1 answers ping, Route lab Ready"
 else
   mkdir -p "$V/www" && echo ok >"$V/www/index.html"
   python3 -m http.server -d "$V/www" -b 127.0.0.1 8088 >"$V/http.log" 2>&1 &
   HTTP_PID=$!
-  ck apply -f - >/dev/null <<EOF
+  cat >"$V/device.yaml" <<EOF
 apiVersion: devices.kuberoot.dev/v1alpha1
 kind: Device
 metadata: {name: web}
 spec: {protocol: http, address: "http://10.0.2.2:8088/", every: 2s}
 EOF
-  read_ok() { ck get device.devices.kuberoot.dev web -o jsonpath='{.status}' | grep -q .; }
+  until_ok 120 ck apply -f "$V/device.yaml" || fail "device refused: $(ck apply -f "$V/device.yaml" 2>&1)"
+  read_ok() { [ -n "$(ck get device.devices.kuberoot.dev web -o jsonpath='{.status.lastRead}')" ]; }
   until_ok 120 read_ok || fail "Device web has no status"
-  log "iot: Device web read: $(ck get device.devices.kuberoot.dev web -o jsonpath='{.status}' | head -c 300)"
+  status=$(ck get device.devices.kuberoot.dev web -o jsonpath='{.status}')
+  log "iot: Device web read: ${status:0:300}"
 fi
 
 # --- figures ------------------------------------------------------------------
 sleep 60
 ck api-resources --no-headers >"$V/api-resources.txt"
 mem=$(nk get nodeservice kube-apiserver -o jsonpath='{.status.memoryBytes}')
-gor=$(ck get --raw '/debug/pprof/goroutine?debug=1' | head -1 | awk '{print $NF}')
+# Read whole first: head would cut kubectl off with SIGPIPE under pipefail.
+profile=$(ck get --raw '/debug/pprof/goroutine?debug=1')
+gor=$(awk 'NR == 1 {print $NF}' <<<"$profile")
 objects=0
 while read -r r; do
   n=$(ck get "$r" -A --no-headers 2>/dev/null | grep -c . || true)

@@ -133,7 +133,8 @@ for _ in $(seq 60); do k get crd -o name | grep -q . && break; sleep 1; done
 k wait --for condition=Established crd --all --timeout 60s >/dev/null
 
 rss() { awk -v f="$2" '$1 == f":" {print $2 * 1024}' "/proc/$1/status"; }
-goroutines() { k get --raw '/debug/pprof/goroutine?debug=1' | head -1 | awk '{print $NF}'; }
+# The profile is read whole first: head would cut kubectl off with SIGPIPE.
+goroutines() { local p; p=$(k get --raw '/debug/pprof/goroutine?debug=1'); awk 'NR == 1 {print $NF}' <<<"$p"; }
 keys() { "$BIN/etcdctl" --endpoints "unix://$W/kine.sock" get "" --prefix --keys-only | grep -c . || true; }
 snapshot() { # snapshot <name>
   k api-resources --no-headers >"$out/api-resources-$1.txt"
@@ -162,8 +163,9 @@ done
 lt0=$(date +%s.%N)
 for n in 1 2 3; do
   for i in $(seq 100); do
-    echo "-n bench patch configmap cm-$i --type merge -p {\"data\":{\"n\":\"$n\"}}"
-    echo "patch route.router.kuberoot.dev r-$i --type merge -p {\"metadata\":{\"labels\":{\"n\":\"$n\"}}}"
+    # Single quotes: xargs takes them as quoting and keeps the JSON's own.
+    echo "-n bench patch configmap cm-$i --type merge -p '{\"data\":{\"n\":\"$n\"}}'"
+    echo "patch route.router.kuberoot.dev r-$i --type merge -p '{\"metadata\":{\"labels\":{\"n\":\"$n\"}}}'"
   done
 done | xargs -P 4 -L 1 "$BIN/kubectl" --kubeconfig "$K/admin.kubeconfig" >/dev/null
 lt1=$(date +%s.%N)
