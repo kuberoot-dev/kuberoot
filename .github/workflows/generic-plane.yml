@@ -139,6 +139,21 @@ jobs:
             | tar -xz -C bin --strip-components 1 etcd-$ETCD_VERSION-linux-amd64/etcdctl
           chmod +x bin/*
           ls -l bin
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+          cache: false
+      # kube-apiserver built the way kuberoot-apiserver is, from the same tree
+      # with the same flags, so the sizes compare the code and not the builds.
+      - name: kube-apiserver from the same build
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work
+          . <(grep -E '^K8S_VERSION=' build/components.env)
+          src=/mnt/work/src && mkdir -p $src
+          curl -fsSL https://dl.k8s.io/release/$K8S_VERSION/kubernetes-src.tar.gz | tar -xz -C $src
+          (cd $src && GOFLAGS=-buildvcs=false CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o $GITHUB_WORKSPACE/bin/kube-apiserver.same-build ./cmd/kube-apiserver)
+          ls -l bin
+          for b in bin/kube-apiserver bin/kube-apiserver.same-build bin/kuberoot-apiserver; do echo "== $b"; go version -m $b | grep -E 'go1|build\s' ; done
       - name: profiles
         run: |
           mkdir -p profiles/before profiles/after
