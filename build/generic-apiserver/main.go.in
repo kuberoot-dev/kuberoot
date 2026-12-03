@@ -155,7 +155,8 @@ func run(ctx context.Context, opts options.CompletedOptions, resolver *staticRes
 	return prepared.Run(ctx)
 }
 
-// newConfig is server.NewConfig of the sample with the resolver replaced.
+// newConfig is server.NewConfig of the sample with the resolver replaced and
+// one API server per store.
 func newConfig(opts options.CompletedOptions, resolver *staticResolver) (*server.Config, error) {
 	c := &server.Config{Options: opts}
 	genericConfig, versionedInformers, storageFactory, err := controlplaneapiserver.BuildGenericConfig(
@@ -174,7 +175,10 @@ func newConfig(opts options.CompletedOptions, resolver *staticResolver) (*server
 	}
 	c.ControlPlane = kubeAPIs
 	authInfoResolver := webhook.NewDefaultAuthenticationInfoResolverWrapper(kubeAPIs.ProxyTransport, kubeAPIs.Generic.EgressSelector, kubeAPIs.Generic.LoopbackClientConfig, kubeAPIs.Generic.TracerProvider)
-	c.APIExtensions, err = controlplaneapiserver.CreateAPIExtensionsConfig(*kubeAPIs.Generic, kubeAPIs.VersionedInformers, pluginInitializer, opts, 3, resolver, authInfoResolver)
+	// One API server per store, as kube-apiserver's default --apiserver-count:
+	// the sample's three made a new CRD wait to be established behind a
+	// delay that, on a node, at times never fired, leaving it Installing.
+	c.APIExtensions, err = controlplaneapiserver.CreateAPIExtensionsConfig(*kubeAPIs.Generic, kubeAPIs.VersionedInformers, pluginInitializer, opts, 1, resolver, authInfoResolver)
 	if err != nil {
 		return nil, err
 	}

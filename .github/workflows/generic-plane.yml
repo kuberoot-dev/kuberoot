@@ -56,7 +56,7 @@ jobs:
 
   image:
     needs: refs
-    if: (inputs.images_run_id || '47208736910') == ''
+    if: inputs.images_run_id == ''
     strategy:
       fail-fast: false
       matrix:
@@ -126,7 +126,7 @@ jobs:
         with:
           name: kuberoot-apiserver
           path: bin
-          run-id: ${{ inputs.images_run_id || '47208736910' }}
+          run-id: ${{ inputs.images_run_id || github.run_id }}
           github-token: ${{ github.token }}
       - name: binaries
         run: |
@@ -183,7 +183,7 @@ jobs:
         with:
           name: image-${{ matrix.distro }}-${{ matrix.which }}
           path: image
-          run-id: ${{ inputs.images_run_id || '47208736910' }}
+          run-id: ${{ inputs.images_run_id || github.run_id }}
           github-token: ${{ github.token }}
       - name: tools
         run: |
