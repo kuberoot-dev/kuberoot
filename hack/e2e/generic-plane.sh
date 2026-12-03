@@ -8,7 +8,7 @@
 #   - the cluster API is ready, the distribution's add-ons are applied and
 #     the node API it aggregates (node.kuberoot.dev) is Available;
 #   - router: an Interface and a Route applied through the API are on the
-#     node: the address answers ping from the host, the Route reports Ready;
+#     node: the address answers ping from the host, the Route reports Applied;
 #   - iot: a Device applied through the API is read by kuberoot-devices;
 #   - figures: resources served, the API server's memory (its cgroup, as the
 #     node API reports it) and goroutines, objects in the store, and the time
@@ -121,9 +121,9 @@ EOF
   # The CRDs may be created but not yet in discovery.
   until_ok 120 ck apply -f "$V/router.yaml" || fail "router configuration refused: $(ck apply -f "$V/router.yaml" 2>&1)"
   until_ok 120 ping -c 1 -W 1 192.168.77.1 || fail "the address applied through the API does not answer"
-  route_ready() { [ "$(ck get route.router.kuberoot.dev lab -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" = True ]; }
-  until_ok 120 route_ready || fail "Route lab not Ready: $(ck get route.router.kuberoot.dev lab -o jsonpath='{.status}')"
-  log "router: 192.168.77.1 answers ping, Route lab Ready"
+  route_ready() { [ "$(ck get route.router.kuberoot.dev lab -o jsonpath='{.status.conditions[?(@.type=="Applied")].status}')" = True ]; }
+  until_ok 120 route_ready || fail "Route lab not Applied: $(ck get route.router.kuberoot.dev lab -o jsonpath='{.status}')"
+  log "router: 192.168.77.1 answers ping, Route lab Applied"
 else
   mkdir -p "$V/www" && echo ok >"$V/www/index.html"
   python3 -m http.server -d "$V/www" -b 127.0.0.1 8088 >"$V/http.log" 2>&1 &
