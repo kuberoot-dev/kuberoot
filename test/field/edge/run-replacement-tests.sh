@@ -4,6 +4,8 @@ source "$(dirname "$0")/lib.sh"
 for lane in ${LANES:-main talos k3s};do
  source "$FIELD_SCRIPTS/select-product.sh" "$lane"
  export HA_ROOT=$FIELD_ROOT/ha-$lane
+ # Three 4 GiB nodes: stop them however the lane ends, or the next lane cannot boot.
+ trap 'for id in 1 2 3;do bash "$FIELD_SCRIPTS/ha-vm.sh" stop "$id" >/dev/null 2>&1 || true;done' EXIT
  test ! -f "$HA_ROOT/E7/published" || continue
  if test -e "$HA_ROOT/E7";then
   printf 'Review interrupted E7 trial before reuse: %s\n' "$HA_ROOT/E7" >&2;exit 2
