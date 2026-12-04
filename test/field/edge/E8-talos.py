@@ -70,7 +70,9 @@ try:
  while True:
   rr=subprocess.run(base+['bootstrap','--recover-from',str(recovered)],capture_output=True,text=True,timeout=120)
   if rr.returncode==0:print(rr.stdout+rr.stderr,flush=True);break
-  if 'not ready for recovery yet' not in rr.stderr or time.monotonic()>recover_deadline:raise RuntimeError('talosctl bootstrap --recover-from failed: '+rr.stderr[-300:])
+  # apid restarts with the new configuration's certificates; while it does,
+  # the call fails with code Unavailable, which is no answer about recovery.
+  if not any(x in rr.stderr for x in ['not ready for recovery yet','code = Unavailable']) or time.monotonic()>recover_deadline:raise RuntimeError('talosctl bootstrap --recover-from failed: '+rr.stderr[-300:])
   time.sleep(5)
  wait_api()
  r=kube('get','configmap','field-restore-marker','-o','jsonpath={.data.value}');metrics['marker_as_of_snapshot']=r.returncode==0 and r.stdout=='before-snapshot'
