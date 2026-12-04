@@ -523,6 +523,8 @@ crane copy registry.k8s.io/pause:3.10 registry.internal:5000/registry.k8s.io/pau
 
 The state partition, mounted on `/var`, holds the cluster store, the services' logs and the node's own state. kinit keeps 5 % of it, at most 64 MiB, in reserve; a node that boots with the partition full frees the reserve first, so the store and the API start and the API can be used to make room, and lays it out again once there is room. After an I/O error the kernel stops writes to the partition, and the node API says so in `osconfigs` and in the services' logs; on a node whose cluster store is kine there, an admission webhook of the node API then refuses changes to the router's resources at once, saying why, where kine would hold each write until the API server timed it out. Services whose log cannot be opened still start, without a log.
 
+On the edge distribution the kubelet evicts pods for disk pressure only when less than 5 % of the state partition is free, and it lifts the pressure 30 seconds after room is made instead of the default five minutes. An edge node is usually a cluster of one, where an evicted pod has no other node to move to and every new pod waits until the pressure is lifted.
+
 | Resource | What it does |
 |---|---|
 | `osconfigs` | the node's operating system settings, and the health of its state partition (`status.stateStorage`: Healthy, Full, ReadOnly or Failing, read without writing to it) |

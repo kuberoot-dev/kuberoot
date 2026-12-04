@@ -44,3 +44,26 @@ func TestRTProfileKubelet(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestEdgeProfileKubelet(t *testing.T) {
+	p, err := loadProfileFile("../../distros/edge/profile.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := fmt.Sprintf(kubeletConfig, "/ca.crt", "10.96.0.10", "/srv.crt", "/srv.key")
+	got, err := withDistroKubelet(base, p.Spec.Kubelet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]any
+	if err := yaml.Unmarshal([]byte(got), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg["evictionPressureTransitionPeriod"] != "30s" {
+		t.Fatalf("disk pressure is held for %v after room is made", cfg["evictionPressureTransitionPeriod"])
+	}
+	hard, _ := cfg["evictionHard"].(map[string]any)
+	if hard["nodefs.available"] != "5%" || hard["memory.available"] != "100Mi" {
+		t.Fatalf("edge eviction thresholds: %v", hard)
+	}
+}
