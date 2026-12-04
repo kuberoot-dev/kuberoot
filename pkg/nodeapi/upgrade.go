@@ -197,6 +197,13 @@ func (s *upgradeStorage) run(name string, spec node.UpgradeSpec) {
 				st.Progress = int32(50 * done / total)
 			}
 		})
+	}, func(err error, done int64, wait time.Duration) {
+		s.set(name, func(st *node.UpgradeStatus) {
+			st.Message = fmt.Sprintf("waiting %s to try again: %v", wait, err)
+			if done > 0 {
+				st.Message = fmt.Sprintf("waiting %s to continue from %d MiB: %v", wait, done>>20, err)
+			}
+		})
 	})
 	if err != nil {
 		fail(err)
