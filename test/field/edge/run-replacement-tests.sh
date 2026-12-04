@@ -8,7 +8,7 @@ for lane in ${LANES:-main talos k3s};do
  if test -e "$HA_ROOT/E7";then
   printf 'Review interrupted E7 trial before reuse: %s\n' "$HA_ROOT/E7" >&2;exit 2
  fi
- if [[ $lane == fix ]];then
+ if [[ $lane == fix* ]];then
   # A fresh cluster of the fix build; preparation leaves its nodes running.
   if test -f "$HA_ROOT/prepared";then for id in 1 2 3;do bash "$FIELD_SCRIPTS/ha-vm.sh" start "$id";done
   else bash "$FIELD_SCRIPTS/prepare-ha-kuberoot.sh";touch "$HA_ROOT/prepared";fi
@@ -26,7 +26,7 @@ for lane in ${LANES:-main talos k3s};do
  # Only the guest cluster's diagnostic namespace, never workshop tenant labels.
  kubectl label namespace field pod-security.kubernetes.io/enforce=privileged --overwrite
  case $lane in
-  main|fix) export REPLACE_HOOK=$FIELD_SCRIPTS/replace-kuberoot-node.sh;;
+  main|fix*) export REPLACE_HOOK=$FIELD_SCRIPTS/replace-kuberoot-node.sh;;
   talos) export REPLACE_HOOK=$FIELD_SCRIPTS/replace-talos-node.sh;;
   k3s) export REPLACE_HOOK=$FIELD_SCRIPTS/replace-k3s-node.sh;;
  esac

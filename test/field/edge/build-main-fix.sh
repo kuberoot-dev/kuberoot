@@ -7,12 +7,14 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 require_stand
 commit=${1:?full commit of kuberoot main}
+lane=${2:-fix}
+[[ $lane =~ ^fix[0-9]*$ ]] || exit 2
 short=${commit:0:7}
-B=$FIELD_ROOT/build-fix
+B=$FIELD_ROOT/build-$lane
 S=$B/src
 M=$FIELD_ROOT/build-main
 export TMPDIR=/work/tmp GOMAXPROCS=1 GOFLAGS='-p=1 -buildvcs=false' GOTOOLCHAIN=local
-export GOCACHE=$B/gocache GOMODCACHE=$M/gomod PATH=$M/go/bin:/work/bin:$PATH
+export GOCACHE=$FIELD_ROOT/build-fix/gocache GOMODCACHE=$M/gomod PATH=$M/go/bin:/work/bin:$PATH
 test -x "$M/go/bin/go"
 mkdir -p "$B/out/amd64"
 # The stand has no git: take the exact commit's source archive.

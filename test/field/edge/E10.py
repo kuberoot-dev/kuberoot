@@ -52,7 +52,9 @@ try:
     if others:metrics['unexpected_second_wave_nodes']=others
     signature=(status.get('phase'),status.get('wave'),holder,tuple((n,u.get('phase')) for n,u in updates.items()))
     if signature!=last:print(json.dumps({'utc':row['utc'],'rollout':status,'leader':holder,'updates':updates}),flush=True);last=signature
-    if not center_restarted and row['elapsed_seconds']>=60 and concurrent:
+    # As soon as the rollout is in flight: a canary that fails while staging
+    # leaves no update in progress a minute in.
+    if not center_restarted and row['elapsed_seconds']>=15 and (concurrent or status.get('phase')=='Progressing'):
      typed(['date','-u']);subprocess.run(['date','-u']);typed(['python3',str(s/'qmp.py'),str(f/'center-0/qmp.sock'),'quit']);command(str(f/'center-0/qmp.sock'),'quit');time.sleep(2)
      (d/'center-before-reboot.log').write_bytes((f/'center-0/serial.log').read_bytes());subprocess.run(['bash',str(s/'fleet-field-vm.sh'),'center','0'],check=True);center_restarted=True;metrics['center_restart_elapsed_seconds']=row['elapsed_seconds']
     if center_restarted and manager_cut is None and row['elapsed_seconds']>=180:
@@ -65,7 +67,8 @@ try:
     if terminal:
      if terminal_since is None:terminal_since=time.monotonic();stable_terminal=updates.get('site-1');metrics['failed_canary_stopped_seconds']=row['elapsed_seconds']
      if updates.get('site-1',{}).get('since')!=stable_terminal.get('since'):metrics['failed_release_retried']=True
-     if time.monotonic()-terminal_since>=300:break
+     takeover_done=manager_cut is not None and ('connected_sites_after_takeover_seconds' in metrics or time.monotonic()-manager_cut>=300)
+     if time.monotonic()-terminal_since>=300 and takeover_done:break
     elif terminal_since is not None:metrics['failed_release_retried']=True
    except Exception as exc:row['error']=str(exc)
    out.write(json.dumps(row)+'\n');out.flush();time.sleep(5)
@@ -109,5 +112,7 @@ finally:
  (d/'serial.stop').touch()
  for label,p in recorders:
   p.wait(timeout=15);subprocess.run(['python3',str(s/'render-serial.py'),str(d/(label+'.cast'))],check=True)
-record={'scenario_id':'E10','product':os.environ['PRODUCT'],'source_commit':os.environ['SOURCE_COMMIT'],'image_digest':os.environ['IMAGE_DIGEST'],'vcpu':2,'ram_mib':3072,'topology':'3 sites at 3 GiB, center datastore at 2 GiB, 3 NAT gateways at 512 MiB, retained shared gateway at 512 MiB; 13 GiB guest total; 2 supervised managers in owned pod; shared 6 CPU limit','fault_seed':None,'fault_phase':'clean/lossy/offline sites; failed canary; center VM restart; kill active manager; restricted proxy; revoked site reconnect','metrics':metrics,'outage_seconds':None,'recovery_seconds':metrics.get('connected_sites_after_takeover_seconds'),'acknowledged_record_loss':sum(m['acknowledged_record_loss'] for k,m in metrics.items() if k.endswith('_durability')),'manual_actions':['restore killed manager supervisor only after measured failover'],'status':'failed' if errors else 'passed','reason':'; '.join(errors) if errors else 'canary, persistence, takeover, proxy and revocation gates passed','time_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'artifact_paths':[str(d)],'measurement_notes':['Both manager replicas and all VMs share one workshop pod and physical failure domain. This checks semantic process takeover, not host HA.','Guest vCPUs are oversubscribed against the 6 CPU pod quota; per-site RAM reduced from the single-site 4 GiB baseline to fit the fixed limit.']}
+host_disk_faults=[v for v in ['site-1','site-2','site-3','center-0'] if (f/v/'serial.log').exists() and 'I/O error, dev vda' in (f/v/'serial.log').read_text(errors='replace')]
+if host_disk_faults:errors.insert(0,'host virtual disk returned I/O errors on '+', '.join(host_disk_faults)+'; trial invalid')
+record={'scenario_id':'E10','product':os.environ['PRODUCT'],'source_commit':os.environ['SOURCE_COMMIT'],'image_digest':os.environ['IMAGE_DIGEST'],'vcpu':2,'ram_mib':3072,'topology':'3 sites at 3 GiB, center datastore at 2 GiB, 3 NAT gateways at 512 MiB, retained shared gateway at 512 MiB; 13 GiB guest total; 2 supervised managers in owned pod; shared 6 CPU limit','fault_seed':None,'fault_phase':'clean/lossy/offline sites; failed canary; center VM restart; kill active manager; restricted proxy; revoked site reconnect','metrics':metrics,'outage_seconds':None,'recovery_seconds':metrics.get('connected_sites_after_takeover_seconds'),'acknowledged_record_loss':sum(m['acknowledged_record_loss'] for k,m in metrics.items() if k.endswith('_durability')),'manual_actions':['restore killed manager supervisor only after measured failover'],'status':'invalid-fixture' if host_disk_faults else 'failed' if errors else 'passed','reason':'; '.join(errors) if errors else 'canary, persistence, takeover, proxy and revocation gates passed','time_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'artifact_paths':[str(d)],'measurement_notes':['Both manager replicas and all VMs share one workshop pod and physical failure domain. This checks semantic process takeover, not host HA.','Guest vCPUs are oversubscribed against the 6 CPU pod quota; per-site RAM reduced from the single-site 4 GiB baseline to fit the fixed limit.']}
 (d/'result.json').write_text(json.dumps(record,indent=2));print(json.dumps(record),flush=True)
