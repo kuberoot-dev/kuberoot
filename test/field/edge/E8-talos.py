@@ -79,7 +79,14 @@ try:
  after=json.loads(kube('get','nodes','-o','json').stdout)['items'][0];metrics['fresh_boot_id']=before['status']['nodeInfo']['bootID']!=after['status']['nodeInfo']['bootID'];metrics['kubernetes_ready_seconds']=time.monotonic()-start
  run(['kubectl','-n','field','rollout','status','deployment/append','--timeout=300s'],env=env)
  code='import sys,os; data=sys.stdin.buffer.read(); f=open("/data/records","wb"); f.write(data); f.flush(); os.fsync(f.fileno()); f.close(); print("Restored separate app snapshot",len(data))'
- with (private/'app-records').open('rb') as f:run(['kubectl','-n','field','exec','-i','deployment/append','--','python3','-c',code],env=env,stdin=f)
+ # Right after recovery the kubelet may not yet authorize the API server's
+ # exec (apiserver-kubelet-client); retry for up to 300 s, as on kuberoot.
+ cmd=['kubectl','-n','field','exec','-i','deployment/append','--','python3','-c',code];print('$ '+shlex.join(cmd),flush=True);exec_deadline=time.monotonic()+300
+ while True:
+  with (private/'app-records').open('rb') as f:ex=subprocess.run(cmd,env=env,stdin=f,capture_output=True,timeout=60)
+  if ex.returncode==0:print(ex.stdout.decode(errors='replace'),flush=True);break
+  if time.monotonic()>exec_deadline:raise RuntimeError('application snapshot could not be written: '+ex.stderr.decode(errors='replace')[-300:])
+  time.sleep(5)
  with (d/'records').open('wb') as f:run([G,'curl --fail --max-time 20 http://10.78.0.11:30081/records'],stdout=f)
  r=subprocess.run(['python3',str(s/'check-records.py'),str(d/'observer.jsonl'),str(d/'records')],text=True,capture_output=True);metrics.update(json.loads(r.stdout))
  if r.returncode:errors.append('application snapshot records missing or corrupt')
