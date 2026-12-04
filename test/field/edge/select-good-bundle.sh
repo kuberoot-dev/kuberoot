@@ -1,9 +1,9 @@
 #!/bin/bash
 # Source to select an existing genuine, signed, non-faulty release bundle.
 # The server exposes hardlinks; signature files remain byte-for-byte original.
-case "${1:?main|fix|release|release-testkey}" in
+case "${1:?main|fix|fix<N>|release|release-testkey}" in
  main) bundle=/work/field-edge/build-main/out/amd64/bundles/kuberoot-0.1.0-field-main.1b29543-amd64.tar ;;
- fix) bundle=/work/field-edge/build-fix/out/amd64/bundles/kuberoot-0.1.0-field-main.2090793-amd64.tar ;;
+ fix|fix[0-9]*) short=$(cut -c1-7 /work/field-edge/build-$1/src/SOURCE_COMMIT); bundle=/work/field-edge/build-$1/out/amd64/bundles/kuberoot-0.1.0-field-main.$short-amd64.tar ;;
  release-testkey) bundle=/work/www/kuberoot-0.1.0-capture.2-amd64.tar ;;
  release) bundle=/work/field-edge/downloads/kuberoot-0.1.0-amd64.tar ;;
  *) return 2 ;;

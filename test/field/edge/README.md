@@ -129,6 +129,13 @@ builds it in `build-fix/` from the commit's source archive, with the kubepkg
 version that commit pins, its edge profile and its `rootfs/` overlay, signed
 with the same test-series key. `run-fix-lane.sh` prepares the golden disk as
 the main lane did and runs the three rows; `select-product.sh fix` selects it.
+A later round of fixes gets its own lane: `build-main-fix.sh <commit> fix2`
+builds in `build-fix2/`, `FIX_LANE=fix2 run-fix-lane.sh` runs it, and the lane
+takes its commit, version and directories from that build.
+
+The E10 fleet uses the stand's whole guest memory budget, so
+`run-fleet-tests.sh` stops its VMs and managers with `stop-fleet-field.sh`
+however the trial ends; the disks stay for review.
 
 W uses an explicit static, node-affine PV on `/var/lib/field-records` on all
 single-node products. This avoids adding a provisioner only to Talos and makes

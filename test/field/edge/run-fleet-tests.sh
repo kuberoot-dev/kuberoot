@@ -3,6 +3,8 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 source "$FIELD_SCRIPTS/select-product.sh" "${FLEET_LANE:-main}"
 directory=$FIELD_ROOT/results/E10-$PRODUCT
+# The fleet takes the stand's whole guest memory budget; give it back however E10 ends.
+trap 'bash "$FIELD_SCRIPTS/stop-fleet-field.sh"' EXIT
 if ! test -f "$directory/published";then
  if test -e "$directory";then printf 'Review interrupted fleet trial: %s\n' "$directory" >&2;exit 2;fi
  if ! test -f "$FIELD_ROOT/fleet-field/prepared";then bash "$FIELD_SCRIPTS/prepare-fleet-field.sh" > "$FIELD_ROOT/fleet-preparation.log" 2>&1;fi

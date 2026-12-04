@@ -10,9 +10,17 @@ def kube(*args,**kw):return subprocess.run(['kubectl','--request-timeout=15s',*a
 if a.action=='collect':
  path='/var/lib/rancher/k3s/agent' if a.product=='k3s' else '/var/lib/kubelet/pki'
  code="import pathlib,json,base64; p=pathlib.Path('/identity'); cert=p/'client-kubelet.crt'; key=p/'client-kubelet.key'; pair=next(iter(sorted((x for x in p.glob('kubelet-client-*.pem') if not x.is_symlink()),key=lambda x:x.stat().st_mtime,reverse=True)),p/'kubelet-client-current.pem'); print(json.dumps({'cert':base64.b64encode((cert if cert.exists() else pair).read_bytes()).decode(),'key':base64.b64encode((key if key.exists() else pair).read_bytes()).decode()}))"
- pod={'apiVersion':'v1','kind':'Pod','metadata':{'name':'identity-audit','namespace':'field'},'spec':{'nodeName':name,'restartPolicy':'Never','containers':[{'name':'audit','image':os.environ['PYTHON_IMAGE'],'command':['python3','-c','import time; time.sleep(900)'],'volumeMounts':[{'name':'identity','mountPath':'/identity','readOnly':True}]}],'volumes':[{'name':'identity','hostPath':{'path':path,'type':'Directory'}}]}}
- kube('apply','-f','-',input=json.dumps(pod));kube('-n','field','wait','--for=condition=Ready','pod/identity-audit','--timeout=180s')
+ mounts=[{'name':'identity','mountPath':'/identity','readOnly':True}];volumes=[{'name':'identity','hostPath':{'path':path,'type':'Directory'}}]
+ # A kuberoot control plane's kubelet uses the client certificate kinit issues in
+ # /var/lib/kuberoot/pki, next to the cluster CA key: mount the two files only.
+ labels=json.loads(kube('get','node',name,'-o','json').stdout)['metadata'].get('labels',{})
+ if a.product=='kuberoot' and 'node-role.kubernetes.io/control-plane' in labels:
+  mounts=[{'name':'cert','mountPath':'/identity/client-kubelet.crt','readOnly':True},{'name':'key','mountPath':'/identity/client-kubelet.key','readOnly':True}]
+  volumes=[{'name':'cert','hostPath':{'path':'/var/lib/kuberoot/pki/kubelet-client.crt','type':'File'}},{'name':'key','hostPath':{'path':'/var/lib/kuberoot/pki/kubelet-client.key','type':'File'}}]
+ pod={'apiVersion':'v1','kind':'Pod','metadata':{'name':'identity-audit','namespace':'field'},'spec':{'nodeName':name,'restartPolicy':'Never','containers':[{'name':'audit','image':os.environ['PYTHON_IMAGE'],'command':['python3','-c','import time; time.sleep(900)'],'volumeMounts':mounts}],'volumes':volumes}}
+ kube('apply','-f','-',input=json.dumps(pod))
  try:
+  kube('-n','field','wait','--for=condition=Ready','pod/identity-audit','--timeout=180s')
   value=json.loads(kube('-n','field','exec','identity-audit','--','python3','-c',code).stdout)
   config=json.loads(kube('config','view','--raw','--minify','-o','json').stdout)
   config['users']=[{'name':'old-kubelet','user':{'client-certificate-data':value['cert'],'client-key-data':value['key']}}]

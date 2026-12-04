@@ -5,13 +5,14 @@
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 require_stand
-source "$FIELD_SCRIPTS/select-product.sh" fix
-export PRODUCT_DIR=$FIELD_ROOT/kuberoot-fix
+lane=${FIX_LANE:-fix}
+source "$FIELD_SCRIPTS/select-product.sh" "$lane"
+export PRODUCT_DIR=$FIELD_ROOT/kuberoot-$lane
 if ! test -f "$VM_DIR/golden-ready"; then
  if test -e "$VM_DIR" || test -e "$PRODUCT_DIR"; then printf 'Review interrupted fix-lane preparation: %s\n' "$VM_DIR" >&2; exit 2; fi
  date -u
  bash "$FIELD_SCRIPTS/prepare-kuberoot.sh"
- source "$FIELD_SCRIPTS/select-product.sh" fix
+ source "$FIELD_SCRIPTS/select-product.sh" "$lane"
  bash "$FIELD_SCRIPTS/run-baseline.sh"
  bash "$FIELD_SCRIPTS/stop-dut.sh" "$VM_DIR"
  bash "$FIELD_SCRIPTS/prepare-boot-baseline.sh"
@@ -22,10 +23,10 @@ if ! test -f "$VM_DIR/golden-ready"; then
  touch "$VM_DIR/golden-ready"
 fi
 date -u
-LANES=fix bash "$FIELD_SCRIPTS/run-storage-tests.sh"
+LANES=$lane bash "$FIELD_SCRIPTS/run-storage-tests.sh"
 date -u
-LANES=fix bash "$FIELD_SCRIPTS/run-replacement-tests.sh"
+LANES=$lane bash "$FIELD_SCRIPTS/run-replacement-tests.sh"
 date -u
-FLEET_LANE=fix bash "$FIELD_SCRIPTS/run-fleet-tests.sh"
+FLEET_LANE=$lane bash "$FIELD_SCRIPTS/run-fleet-tests.sh"
 date -u
-printf 'Fix lane finished.\n'
+printf 'Fix lane %s finished.\n' "$lane"
