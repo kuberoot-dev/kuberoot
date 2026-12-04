@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"net"
@@ -14,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"go.etcd.io/etcd/api/v3/v3rpc/rpctypes"
+	clientv3 "go.etcd.io/etcd/client/v3"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
@@ -306,12 +309,37 @@ func (s *joinTicketStorage) addMember(ctx context.Context, name, addr string) (*
 			return share, nil
 		}
 	}
-	resp, err := c.MemberAddAsLearner(ctx, []string{peer})
+	resp, err := addLearner(ctx, c, peer)
+	if errors.Is(err, rpctypes.ErrUnhealthy) {
+		return nil, apierrors.NewServiceUnavailable(fmt.Sprintf(
+			"the cluster store does not take %s yet: a member that started recently is not connected long enough; issue the ticket again in a few seconds", name))
+	}
 	if err != nil {
 		return nil, apierrors.NewInternalError(fmt.Errorf("add %s to the store: %w", name, err))
 	}
 	share.EtcdInitialCluster = etcdstore.InitialCluster(resp.Members, resp.Member.ID, name)
 	return share, nil
+}
+
+type learnerAdder interface {
+	MemberAddAsLearner(ctx context.Context, peerAddrs []string) (*clientv3.MemberAddResponse, error)
+}
+
+// addLearner adds a learner to the store. etcd refuses a new member until
+// every started member has been connected for a few seconds, as just after
+// another control plane joined: wait that out, as long as the request may.
+func addLearner(ctx context.Context, c learnerAdder, peer string) (*clientv3.MemberAddResponse, error) {
+	for {
+		resp, err := c.MemberAddAsLearner(ctx, []string{peer})
+		if !errors.Is(err, rpctypes.ErrUnhealthy) {
+			return resp, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 func (s *joinTicketStorage) New() runtime.Object     { return &node.JoinTicket{} }
