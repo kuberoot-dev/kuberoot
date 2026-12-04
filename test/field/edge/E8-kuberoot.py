@@ -131,7 +131,15 @@ try:
    if ex.returncode==0:print(ex.stdout.decode(errors='replace'),flush=True);break
    if time.monotonic()>exec_deadline:raise RuntimeError('application snapshot could not be written: '+ex.stderr.decode(errors='replace')[-300:])
    time.sleep(5)
-  r=gateway('curl --fail --max-time 20 http://10.78.0.11:30081/records');(d/'records').write_text(r.stdout)
+  # Read the records through the gateway compressed, and retry: an empty or
+  # failed read is no evidence of loss.
+  for attempt in range(24):
+   try:pulled=subprocess.run([G,'curl --fail --silent --show-error --max-time 120 -o /tmp/field-records http://10.78.0.11:30081/records && gzip -c /tmp/field-records'],capture_output=True,timeout=300)
+   except subprocess.TimeoutExpired:pulled=None
+   if pulled is not None and pulled.returncode==0:break
+   time.sleep(5)
+  else:raise RuntimeError('records could not be read after restore: '+(pulled.stderr.decode(errors='replace')[-300:] if pulled else 'timed out'))
+  (d/'records').write_bytes(__import__('gzip').decompress(pulled.stdout))
   check=subprocess.run(['python3',str(s/'check-records.py'),str(fixture/'observer-before.jsonl'),str(d/'records')],text=True,capture_output=True);metrics.update(json.loads(check.stdout))
   metrics['application_snapshot_bytes']=app.stat().st_size;metrics['application_restore_seconds']=time.monotonic()-start
   if check.returncode:errors.append('application snapshot acknowledgements missing/corrupt')

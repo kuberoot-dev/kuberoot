@@ -48,6 +48,10 @@ try:
    joined=True;break
   # The node's logs are actual evidence. A timeout alone is not rejection proof.
   log=(d/'serial.log').read_text(errors='replace')
+  # kubelet writes to its own log, not the console: read it through the clone's node API.
+  kl=node('get','--raw','/apis/node.kuberoot.dev/v1alpha1/nodeservices/kubelet/log')
+  if kl.returncode==0:(d/'kubelet.log').write_text(kl.stdout);log+=kl.stdout
+  else:events.append({'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'kubelet_log_error':kl.stderr[-300:]})
   rejected=any(term in log for term in ['Unauthorized','bootstrap token is invalid','token has expired'])
   if rejected:break
   time.sleep(5)
