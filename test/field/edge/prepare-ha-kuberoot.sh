@@ -37,12 +37,18 @@ for id in 1 2 3; do
 done
 for id in 2 3; do
  name=$(node_command "$id" get osconfigs -o jsonpath='{.items[0].status.hostname}')
- node_command 1 create -f - <<YAML
+ # etcd refuses a new member until the one added before has been connected a
+ # few seconds; builds before kuberoot#134 answer that with an error, so retry.
+ for i in $(seq 1 24); do
+  node_command 1 create -f - <<YAML && break
 apiVersion: node.kuberoot.dev/v1alpha1
 kind: JoinTicket
 metadata: {name: field-cp-$id}
 spec: {nodeName: $name, role: ControlPlane, address: 10.79.0.1$id}
 YAML
+  test "$i" -lt 24 || exit 1
+  sleep 5
+ done
  for i in $(seq 1 60); do
   node_command 1 get jointicket "field-cp-$id" -o jsonpath='{.status.membership}' > "$HA_ROOT/membership-$id.private"
   test ! -s "$HA_ROOT/membership-$id.private" || break
