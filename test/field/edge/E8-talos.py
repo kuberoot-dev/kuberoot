@@ -98,7 +98,15 @@ try:
   if ex.returncode==0:print(ex.stdout.decode(errors='replace'),flush=True);break
   if time.monotonic()>exec_deadline:raise RuntimeError('application snapshot could not be written: '+ex.stderr.decode(errors='replace')[-300:])
   time.sleep(5)
- with (d/'records').open('wb') as f:run([G,'curl --fail --max-time 20 http://10.78.0.11:30081/records'],stdout=f)
+ # The application may still be rescheduling after recovery; read its records
+ # for up to 300 s, as the kuberoot variant does.
+ rec_deadline=time.monotonic()+300
+ while True:
+  try:pulled=subprocess.run([G,'curl --fail --silent --show-error --max-time 120 -o /tmp/field-records http://10.78.0.11:30081/records && cat /tmp/field-records'],capture_output=True,timeout=180)
+  except subprocess.TimeoutExpired:pulled=None
+  if pulled is not None and pulled.returncode==0 and pulled.stdout:(d/'records').write_bytes(pulled.stdout);break
+  if time.monotonic()>rec_deadline:raise RuntimeError('application records unreadable after recovery: '+('' if pulled is None else pulled.stderr.decode(errors='replace')[-300:]))
+  time.sleep(5)
  r=subprocess.run(['python3',str(s/'check-records.py'),str(d/'observer.jsonl'),str(d/'records')],text=True,capture_output=True);metrics.update(json.loads(r.stdout))
  if r.returncode:errors.append('application snapshot records missing or corrupt')
  metrics['restore_seconds']=time.monotonic()-start
