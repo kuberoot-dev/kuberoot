@@ -76,7 +76,18 @@ try:
   time.sleep(5)
  wait_api()
  r=kube('get','configmap','field-restore-marker','-o','jsonpath={.data.value}');metrics['marker_as_of_snapshot']=r.returncode==0 and r.stdout=='before-snapshot'
- after=json.loads(kube('get','nodes','-o','json').stdout)['items'][0];metrics['fresh_boot_id']=before['status']['nodeInfo']['bootID']!=after['status']['nodeInfo']['bootID'];metrics['kubernetes_ready_seconds']=time.monotonic()-start
+ # The restored Node still carries the snapshot's status until the new kubelet
+ # reports; wait for its own boot ID and Ready, as long as 180 s.
+ boot_deadline=time.monotonic()+180
+ while True:
+  r=kube('get','nodes','-o','json')
+  if r.returncode==0:
+   after=json.loads(r.stdout)['items'][0]
+   fresh=before['status']['nodeInfo']['bootID']!=after['status']['nodeInfo']['bootID'] and any(c['type']=='Ready' and c['status']=='True' for c in after['status'].get('conditions',[]))
+   if fresh or time.monotonic()>boot_deadline:break
+  elif time.monotonic()>boot_deadline:raise RuntimeError('nodes unavailable after recovery: '+r.stderr[-300:])
+  time.sleep(5)
+ metrics['fresh_boot_id']=fresh;metrics['kubernetes_ready_seconds']=time.monotonic()-start
  run(['kubectl','-n','field','rollout','status','deployment/append','--timeout=300s'],env=env)
  code='import sys,os; data=sys.stdin.buffer.read(); f=open("/data/records","wb"); f.write(data); f.flush(); os.fsync(f.fileno()); f.close(); print("Restored separate app snapshot",len(data))'
  # Right after recovery the kubelet may not yet authorize the API server's
