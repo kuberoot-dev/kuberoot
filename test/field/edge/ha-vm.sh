@@ -38,6 +38,7 @@ PY
  media=(); test -z "$seed" || media=(-drive "file=$seed,format=raw,if=virtio,snapshot=on")
  boot=();test -z "${HA_BOOT_ISO:-}" || boot=(-cdrom "$HA_BOOT_ISO")
  qemu-system-x86_64 -name "field-edge-ha-$id" -enable-kvm -cpu host -smp 2 -m 4096 -machine q35 \
+  -global virtio-blk-pci.request-merging=${FIELD_VIRTIO_BLK_MERGE:-off} \
   -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
   -drive "if=pflash,format=raw,file=$d/vars.fd" "${media[@]}" "${boot[@]}" \
   -drive "file=$d/system.raw,format=raw,if=virtio,cache=none" \
