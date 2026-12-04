@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds an edge image of a kuberoot checkout on a machine with Docker,
+# Builds an image of a kuberoot checkout (KUBEROOT_DISTRO, edge by default) on a machine with Docker,
 # in the same containers as the builder pod (hack/hetzner/builder.yaml): the
 # kernel and DRBD unless <work>/out/<arch> already has them, the binaries, the
 # root filesystem, the initramfs and, with --bundle, a signed release bundle.
@@ -31,7 +31,7 @@ run() {
   shift
   docker run --rm -v "$src:/src" -v "$work:/work" -w /src \
     -e CURL_HOME=/work -e WORK=/work -e KUBEROOT_OUT=/work/out -e KUBEROOT_KEYS=/work/keys \
-    -e KUBEROOT_VERSION="$version" -e KUBEROOT_DISTRO=edge -e KUBEROOT_ARCH="$arch" \
+    -e KUBEROOT_VERSION="$version" -e KUBEROOT_DISTRO="${KUBEROOT_DISTRO:-edge}" -e KUBEROOT_ARCH="$arch" \
     -e GOFLAGS="-mod=mod -buildvcs=false" -e GOMODCACHE=/work/gomod -e GOCACHE=/work/gocache \
     "$image" "$@"
 }

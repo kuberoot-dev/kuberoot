@@ -53,11 +53,19 @@ func writeAggregation(node nodeInfo) error {
 	}
 	bundle := base64.StdEncoding.EncodeToString(ca)
 	manifest := fmt.Sprintf(aggregationTemplate, node.name, node.ip, node.name, bundle, bundle)
+	if genericControlPlane(activeRole) {
+		// A generic control plane serves no Services or EndpointSlices: the
+		// API server finds kuberoot-node from its --service-endpoint flag.
+		manifest = fmt.Sprintf(genericAggregationTemplate, bundle, bundle)
+	}
 	if err := os.WriteFile(generatedAddonsDir+"/node-api.yaml", []byte(manifest), 0o644); err != nil {
 		return err
 	}
 	if !activeRole.Packages {
 		return nil
+	}
+	if genericControlPlane(activeRole) {
+		return fmt.Errorf("packages need a Service for the image policy webhook, which a generic control plane does not serve")
 	}
 	// The package manager's image policy webhook runs in the same way, in the
 	// operator on this node.
@@ -124,7 +132,14 @@ endpoints:
   conditions:
     ready: true
 ---
-apiVersion: apiregistration.k8s.io/v1
+` + nodeAPIRegistration
+
+// genericAggregationTemplate registers the node API with a generic control
+// plane: the same APIService and webhook, without the Service and the
+// EndpointSlice it has no resources for.
+const genericAggregationTemplate = nodeAPIRegistration
+
+const nodeAPIRegistration = `apiVersion: apiregistration.k8s.io/v1
 kind: APIService
 metadata:
   name: v1alpha1.node.kuberoot.dev
@@ -327,6 +342,18 @@ func printNodeKubeconfig() {
 		return
 	}
 	os.Stdout.WriteString("-----BEGIN KUBEROOT KUBECONFIG-----\n" + base64.StdEncoding.EncodeToString(raw) + "\n-----END KUBEROOT KUBECONFIG-----\n")
+}
+
+// genericControlPlane: the role's API server is kuberoot-apiserver, the
+// generic control plane of KEP-4080, which serves no Services, EndpointSlices,
+// Nodes or Pods.
+func genericControlPlane(r roleSpec) bool {
+	for _, s := range r.Services {
+		if s.Name == "kube-apiserver" && len(s.Args) > 0 && filepath.Base(s.Args[0]) == "kuberoot-apiserver" {
+			return true
+		}
+	}
+	return false
 }
 
 func runsKubelet(r roleSpec) bool {

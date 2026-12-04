@@ -41,7 +41,16 @@ apk add -q --root $r --arch $APK_ARCH --initdb --no-scripts --no-cache \
   nftables mount umount conntrack-tools ca-certificates-bundle e2fsprogs $extra
 rm -rf $r/etc/apk $r/lib/apk $r/var/cache/apk
 
+# A distribution on the generic control plane carries kuberoot-apiserver
+# (scripts/build-generic-apiserver.sh) instead of kube-apiserver.
+generic=""
+if grep -q '/usr/bin/kuberoot-apiserver' "$ROOT/distros/$DISTRO/profile.yaml" 2>/dev/null; then
+  generic=1
+  [ -f "$OUT/kuberoot-apiserver" ] || { echo "no kuberoot-apiserver in $OUT (build-generic-apiserver.sh)" >&2; exit 1; }
+  install -D -m 0755 "$OUT/kuberoot-apiserver" "$r/usr/bin/kuberoot-apiserver"
+fi
 for b in kube-apiserver kube-controller-manager kube-scheduler kubelet kube-proxy kubectl; do
+  [ -z "$generic" ] || [ "$b" != kube-apiserver ] || continue
   if [ "$DISTRO" = slim ] && [ "$b" != kubectl ]; then
     mkdir -p "$r/usr/bin"
     ln -s kuberoot-control "$r/usr/bin/$b"

@@ -1,0 +1,238 @@
+name: generic-plane
+# The distributions without containers, router and iot, on the generic
+# control plane of KEP-4080 (docs/generic-control-plane.md), against the same
+# distributions on kube-apiserver: "before" is built from the pull request's
+# base (or the before_ref of a manual run), "after" from its head.
+#
+#   bench: the API server alone, as each profile starts it, measured on the
+#          runner (hack/generic-plane/bench.sh);
+#   vm:    each image installed on a QEMU/KVM machine, its add-ons, its node
+#          API through the aggregator and its own work checked, figures and
+#          screencasts taken (hack/e2e/generic-plane.sh).
+on:
+  workflow_dispatch:
+    inputs:
+      before_ref:
+        description: commit or branch the "before" images are built from
+        default: main
+      images_run_id:
+        description: take the images from this earlier run instead of building them
+        default: ""
+  pull_request:
+    paths:
+      - build/generic-apiserver/**
+      - scripts/build-generic-apiserver.sh
+      - scripts/build-binaries.sh
+      - scripts/build-rootfs.sh
+      - distros/router/**
+      - distros/iot/**
+      - cmd/kinit/addons.go
+      - hack/generic-plane/**
+      - hack/e2e/generic-plane.sh
+      - hack/e2e/build-image.sh
+      - .github/workflows/generic-plane.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: generic-plane-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  refs:
+    runs-on: ubuntu-latest
+    outputs:
+      before: ${{ steps.refs.outputs.before }}
+      after: ${{ steps.refs.outputs.after }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: refs
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || inputs.before_ref }}
+        run: |
+          echo "before=$(git rev-parse "$BEFORE^{commit}")" >>"$GITHUB_OUTPUT"
+          echo "after=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+
+  image:
+    needs: refs
+    if: inputs.images_run_id == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [before, after]
+        distro: [router, iot]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: self
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.which == 'before' && needs.refs.outputs.before || needs.refs.outputs.after }}
+          path: src
+      - name: work directory
+        run: sudo mkdir -p /mnt/work/out/amd64 /mnt/work/keys && sudo chown -R "$USER" /mnt/work && df -h / /mnt
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            /mnt/work/out/amd64/vmlinuz.efi
+            /mnt/work/out/amd64/kernel.config
+            /mnt/work/out/amd64/kernel.flavour
+            /mnt/work/out/amd64/modules
+          key: kernel-amd64-${{ hashFiles('src/kernel/**', 'src/scripts/build-kernel.sh', 'src/scripts/build-drbd.sh', 'src/scripts/kernel-flavour.sh') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: /mnt/work/cache
+          key: downloads-amd64-${{ hashFiles('src/build/components.env') }}
+      - name: build
+        env:
+          KUBEROOT_DISTRO: ${{ matrix.distro }}
+        run: |
+          version=0.1.0-${{ matrix.distro }}.${{ matrix.which }}.$(git -C src rev-parse --short=7 HEAD)
+          self/hack/e2e/build-image.sh src /mnt/work "$version"
+          sudo chown -R "$USER" /mnt/work/out
+          ls -l /mnt/work/out/amd64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.distro }}-${{ matrix.which }}
+          retention-days: 7
+          compression-level: 0
+          path: |
+            /mnt/work/out/amd64/VERSION
+            /mnt/work/out/amd64/vmlinuz.efi
+            /mnt/work/out/amd64/initrd.cpio
+            /mnt/work/out/amd64/rootfs.squashfs
+            /mnt/work/out/amd64/systemd-boot.efi
+            /mnt/work/out/amd64/kernel.args
+      - if: matrix.which == 'after' && matrix.distro == 'router'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kuberoot-apiserver
+          retention-days: 7
+          path: /mnt/work/out/amd64/kuberoot-apiserver
+
+  bench:
+    needs: [refs, image]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v5
+        with:
+          name: kuberoot-apiserver
+          path: bin
+          run-id: ${{ inputs.images_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: binaries
+        run: |
+          . <(grep -E '^(K8S|KINE|ETCD)_VERSION=' build/components.env)
+          for b in kube-apiserver kube-controller-manager kubectl; do
+            curl -fsSL -o bin/$b https://dl.k8s.io/release/$K8S_VERSION/bin/linux/amd64/$b
+          done
+          curl -fsSL -o bin/kine https://github.com/k3s-io/kine/releases/download/$KINE_VERSION/kine-amd64
+          curl -fsSL https://github.com/etcd-io/etcd/releases/download/$ETCD_VERSION/etcd-$ETCD_VERSION-linux-amd64.tar.gz \
+            | tar -xz -C bin --strip-components 1 etcd-$ETCD_VERSION-linux-amd64/etcdctl
+          chmod +x bin/*
+          ls -l bin
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+          cache: false
+      # kube-apiserver built the way kuberoot-apiserver is, from the same tree
+      # with the same flags, so the sizes compare the code and not the builds.
+      - name: kube-apiserver from the same build
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work
+          . <(grep -E '^K8S_VERSION=' build/components.env)
+          src=/mnt/work/src && mkdir -p $src
+          curl -fsSL https://dl.k8s.io/release/$K8S_VERSION/kubernetes-src.tar.gz | tar -xz -C $src
+          (cd $src && GOFLAGS=-buildvcs=false CGO_ENABLED=0 go build -tags=selinux,notest,grpcnotrace -trimpath -ldflags='-s -w' -o $GITHUB_WORKSPACE/bin/kube-apiserver.same-build ./cmd/kube-apiserver)
+          ls -l bin
+          for b in bin/kube-apiserver bin/kube-apiserver.same-build bin/kuberoot-apiserver; do echo "== $b"; go version -m $b | grep -E 'go1|build\s' ; done
+      - name: profiles
+        run: |
+          mkdir -p profiles/before profiles/after
+          git show ${{ needs.refs.outputs.before }}:distros/router/profile.yaml >profiles/before/profile.yaml
+          cp distros/router/profile.yaml profiles/after/profile.yaml
+      - name: before (kube-apiserver)
+        run: BIN=bin hack/generic-plane/bench.sh profiles/before/profile.yaml distros/router/addons out/before
+      - name: after (kuberoot-apiserver)
+        run: BIN=bin hack/generic-plane/bench.sh profiles/after/profile.yaml distros/router/addons out/after
+      - if: always()
+        run: |
+          for w in before after; do echo "### $w"; echo '```'; cat out/$w/metrics.json 2>/dev/null; echo '```'; done >>"$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench
+          retention-days: 30
+          path: out/
+
+  vm:
+    needs: [refs, image]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [before, after]
+        distro: [router, iot]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.which == 'before' && needs.refs.outputs.before || needs.refs.outputs.after }}
+          path: src
+      - uses: actions/checkout@v5
+        with:
+          path: self
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: self/go.mod
+      - uses: actions/download-artifact@v5
+        with:
+          name: image-${{ matrix.distro }}-${{ matrix.which }}
+          path: image
+          run-id: ${{ inputs.images_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: tools
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y qemu-system-x86 qemu-utils ovmf asciinema >/dev/null
+          curl -fsSL -o /tmp/agg https://github.com/asciinema/agg/releases/download/v1.5.0/agg-x86_64-unknown-linux-gnu
+          sudo install -m 0755 /tmp/agg /usr/local/bin/agg
+          sudo self/hack/e2e/bridge.sh "$USER"
+          sudo mkdir -p /mnt/stand /mnt/tmp && sudo chown "$USER" /mnt/stand /mnt/tmp
+      # The medium is written by the mkimage of the image's own sources.
+      - name: install, check and measure
+        working-directory: src
+        env:
+          TMPDIR: /mnt/tmp
+          SCENE: ${{ matrix.distro == 'router' && format('{0}/self/hack/generic-plane/scene.sh', github.workspace) || '' }}
+        run: |
+          cp ../self/hack/e2e/generic-plane.sh /mnt/tmp/generic-plane.sh
+          # Run from the image's checkout, so go run ./cmd/mkimage is its own.
+          mkdir -p hack/e2e && cp /mnt/tmp/generic-plane.sh hack/e2e/generic-plane.sh
+          hack/e2e/generic-plane.sh ../image /mnt/stand ${{ matrix.distro }}
+      - if: always()
+        run: cat /mnt/stand/summary.log >>"$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vm-${{ matrix.distro }}-${{ matrix.which }}
+          retention-days: 30
+          path: |
+            /mnt/stand/summary.log
+            /mnt/stand/metrics.json
+            /mnt/stand/api-resources.txt
+            /mnt/stand/diagnose.log
+            /mnt/stand/n1/console.log
+            /mnt/stand/*.cast
+            /mnt/stand/*.gif
