@@ -67,6 +67,12 @@ profile kinit registers the node API with the APIService and the webhook
 alone: a single Service or EndpointSlice in the add-ons would fail the whole
 `kubectl apply`, and with it the distribution's CRDs.
 
+A distribution whose profile starts no kubelet and no container runtime gets
+no container stack in its root filesystem either: `scripts/build-rootfs.sh`
+leaves out the kubelet, kube-proxy, kube-scheduler, containerd with its shim
+and `ctr`, runc and the CNI plugins. Router and iot are such distributions;
+every distribution that runs pods is built as before.
+
 The controller manager stays as it was: its garbage collector, namespace,
 service account, token, root CA publisher and cluster role aggregation
 controllers work against the generic plane unchanged.
@@ -106,9 +112,6 @@ others are not on it.
   through a Service. On the generic plane kinit logs an error and leaves
   the webhook out, instead of an add-on apply that never succeeds. Neither
   router nor iot runs packages.
-- The root filesystem is shared by all distributions and still carries the
-  kubelet, kube-proxy, kube-scheduler, containerd, runc and the CNI plugins,
-  which router and iot never start. Only `kube-apiserver` was replaced here.
 - Admission plugins of `kube-apiserver` that the generic plane does not run
   are all about pods, nodes, storage and ingress (LimitRanger, Priority,
   PodSecurity, NodeRestriction, DefaultStorageClass, RuntimeClass and the
@@ -196,6 +199,25 @@ A restart of the API server took 63 seconds to `/readyz` on all four images.
 That time is set by the supervisor, which waits for the old process to stop,
 and not by the API server, so the bench's start-to-ready figure is the one
 that compares the planes.
+
+### The root filesystem
+
+The workflow lists each image's `rootfs.squashfs` and adds up its files.
+Run 47239578968 built both distributions on the generic plane, with the
+container stack and without it.
+
+| | router with | router without | iot with | iot without |
+|---|---:|---:|---:|---:|
+| `rootfs.squashfs` | 316.2 MB | 233.2 MB | 313.4 MB | 230.4 MB |
+| files, uncompressed | 1102.1 MB | 841.2 MB | 1094.4 MB | 833.6 MB |
+| files | 191 | 180 | 167 | 156 |
+
+The eleven files left out take 260.8 MB uncompressed and 83 MB of the
+compressed image, a quarter of it on both distributions. Both images without
+them passed the same checks as before: on the router the address applied
+through the API answered ping and the Route reported Applied, on the gateway
+the Device was read, and on both the node API was Available through the
+cluster API. The API server's figures did not change.
 
 ### Screencasts
 
