@@ -20,7 +20,8 @@ negative=a.case in ['tampered','untrusted']
 control=a.case=='healthy-control'
 health_checks=json.loads(a.health_checks.read_text()) if a.health_checks else None
 if health_checks is not None:
- assert a.product=='kuberoot-health-52db7b1' and isinstance(health_checks,list) and health_checks
+ # Application health checks exist on kuberoot since #85 (52db7b1 was its branch build).
+ assert a.product.startswith('kuberoot-') and isinstance(health_checks,list) and health_checks
  metrics['application_health_checks']=health_checks
 metrics.update({'target_bundle_sha256':a.bundle_sha256,'target_version':a.target_version,'baseline_root_digest':os.environ['IMAGE_DIGEST']})
 def typed(args):
