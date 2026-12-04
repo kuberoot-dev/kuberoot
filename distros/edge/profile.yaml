@@ -5,6 +5,18 @@ kind: Distribution
 metadata:
   name: edge
 spec:
+  # An edge node is usually a cluster of one: a pod the kubelet evicts for
+  # disk pressure has no other node to move to, so eviction stops service
+  # instead of saving it. Evict only when the state partition is nearly
+  # full, and lift the pressure 30 seconds after room is made rather than
+  # the kubelet's default five minutes, during which no pod may start.
+  kubelet:
+    evictionHard:
+      memory.available: "100Mi"
+      nodefs.available: "5%"
+      imagefs.available: "5%"
+      nodefs.inodesFree: "5%"
+    evictionPressureTransitionPeriod: "30s"
   # DRBD 9 for replicated volumes (LINSTOR, Piraeus); the operator manages
   # it, so DRBD runs no helper programs of its own.
   modules:
