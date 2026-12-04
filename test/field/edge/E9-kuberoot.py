@@ -54,20 +54,22 @@ try:
  before=json.loads(kube('get','bootentries','-o','json',node=True).stdout);(d/'bootentries-before.json').write_text(json.dumps(before,indent=2))
  node=json.loads(kube('get','nodes','-o','json').stdout)['items'][0];before_boot=node['status']['nodeInfo']['bootID']
  bundle=root/'www'/os.environ['GOOD_BUNDLE_URL'].rsplit('/',1)[1];metrics['actual_signed_bundle_bytes']=bundle.stat().st_size;metrics['requested_cut_percent']=a.cut_percent;metrics['ideal_bytes_per_10min_window']=150000000;metrics['bundle_differs_from_proposed_200MiB']=bundle.stat().st_size!=200*1024**2
+ # Windows open for 10 minutes once an hour; E9_WINDOWS (default 2) of them are observed.
+ windows=int(os.environ.get('E9_WINDOWS','2'));assert 2<=windows<=4;observe_window_seconds=3600*(windows-1)+600;observe_seconds=observe_window_seconds+300;metrics['observed_windows']=windows
  subprocess.run(['bash',str(s/'prepare-observer.sh')],env=env,check=True)
  gateway('sudo nft delete table inet field_transfer 2>/dev/null || true; sudo nft add table inet field_transfer; sudo nft add chain inet field_transfer forwarded "{ type filter hook forward priority 0; policy accept; }"; sudo nft add rule inet field_transfer forwarded ip daddr 10.78.0.11 tcp sport 15004 counter')
- gateway(f'nohup python3 /home/observer/observer.py --http http://10.78.0.11:30080 --append http://10.78.0.11:30081 --kubeconfig /home/observer/kubeconfig --seconds 4500 --stop-file /home/observer/{name}.stop --output /home/observer/{name}.jsonl >/home/observer/{name}.log 2>&1 </dev/null &')
- serial=shlex.join(['python3',str(s/'serial-follow.py'),str(d/'serial.log'),'--from-end','--stop-file',str(d/'serial.stop'),'--max-seconds','4500'])
+ gateway(f'nohup python3 /home/observer/observer.py --http http://10.78.0.11:30080 --append http://10.78.0.11:30081 --kubeconfig /home/observer/kubeconfig --seconds {observe_seconds} --stop-file /home/observer/{name}.stop --output /home/observer/{name}.jsonl >/home/observer/{name}.log 2>&1 </dev/null &')
+ serial=shlex.join(['python3',str(s/'serial-follow.py'),str(d/'serial.log'),'--from-end','--stop-file',str(d/'serial.stop'),'--max-seconds',str(observe_seconds)])
  recorder=subprocess.Popen(['asciinema','rec','--cols','110','--rows','30','-q','-c',serial,str(d/'serial.cast')],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  time.sleep(60);network('slow');start=time.monotonic();start_epoch=time.time();request=create_request(1);window=0;connected=True;cut=False;download_peaks={};last=None;last_phase=None;wire_start=counters();connected_at=start;connected_seconds=0
  typed(['export','KUBECONFIG='+node_env['KUBECONFIG']])
  with (d/'transfer-progress.jsonl').open('x') as out:
-  while time.monotonic()-start<4200:
+  while time.monotonic()-start<observe_window_seconds:
    elapsed=time.monotonic()-start;current_window=int(elapsed//3600);should_connect=elapsed%3600<600
    if current_window!=window:
     window=current_window;network('slow');connected=True;connected_at=time.monotonic()
     if last_phase=='Failed':
-     manual.append('Create a new Upgrade in second window after previous download failed; no manual data repair')
+     manual.append(f'Create a new Upgrade in window {window+1} after previous download failed; no manual data repair')
      request=create_request(window+1)
    if connected and not should_connect:
     connected_seconds+=time.monotonic()-connected_at;network('blackhole');connected=False

@@ -16,7 +16,17 @@ for lane in ${LANES:-main k3s talos}; do
   export ARTIFACT_DIR=$FIELD_ROOT/build-main/out/amd64 KUBEROOT_VERSION=0.1.0-field-main.1b29543
   bash "$FIELD_SCRIPTS/prepare-ha-kuberoot.sh"
  elif [[ $lane == talos ]]; then
-  test -f "$HA_ROOT/prepared" || bash "$FIELD_SCRIPTS/prepare-ha-talos.sh"
+  if test -f "$HA_ROOT/prepared";then for id in 1 2 3;do bash "$FIELD_SCRIPTS/ha-vm.sh" start "$id";done
+  else bash "$FIELD_SCRIPTS/prepare-ha-talos.sh";fi
+  # Preparation ends with a reboot and waits only through node 1; E5 needs
+  # every node's own API server to answer before the baseline.
+  for id in 1 2 3;do
+   for attempt in $(seq 1 120);do
+    KUBECONFIG=$HA_ROOT/kubeconfig-$id kubectl --request-timeout=3s get --raw /readyz >/dev/null 2>&1 && break
+    ((attempt < 120)) || { echo "node $id API server not ready" >&2; exit 1; }
+    sleep 5
+   done
+  done
   # The etcd leader is the node whose member ID reappears as LEADER in etcd status.
   export ETCD_LEADER=$(TALOSCONFIG=$HA_ROOT/config/talosconfig talosctl --endpoints 127.0.0.1:25100 --nodes 10.79.0.11,10.79.0.12,10.79.0.13 etcd status | tee "$HA_ROOT/etcd-status.txt" | awk 'NR>1 {for(i=3;i<=NF;i++) if($i==$2){sub(/^10\.79\.0\.1/,"",$1); print $1; break}}')
   [[ $ETCD_LEADER =~ ^[123]$ ]] || { echo "no unique Talos etcd leader; see $HA_ROOT/etcd-status.txt" >&2; exit 1; }

@@ -132,6 +132,18 @@ the main lane did and runs the three rows; `select-product.sh fix` selects it.
 A later round of fixes gets its own lane: `build-main-fix.sh <commit> fix2`
 builds in `build-fix2/`, `FIX_LANE=fix2 run-fix-lane.sh` runs it, and the lane
 takes its commit, version and directories from that build.
+`FIX_TESTS` picks the trials a lane reruns, from `storage`, `replacement`,
+`fleet`, `window` (E9) and `upgrade` (E2); the default is the first three.
+`upgrade` builds the lane's fault and negative bundles once and runs all E2
+cases with the application health checks and a healthy control, because on
+main the pod-network and wrong-content faults are caught only by those
+checks. `E9_WINDOWS` sets how many one-hour periods E9 observes (2 by default):
+a 358 MB bundle needs three 10-minute windows at 2 Mbit/s even when the
+download resumes.
+
+E5 runs on Talos too, on its own fresh cluster `ha-talos-e5`, because E7
+replaces a node in `ha-talos`; the lane waits until every node's API server
+answers before the baseline.
 
 The E10 fleet uses the stand's whole guest memory budget, so
 `run-fleet-tests.sh` stops its VMs and managers with `stop-fleet-field.sh`

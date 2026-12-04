@@ -22,11 +22,25 @@ if ! test -f "$VM_DIR/golden-ready"; then
  bash "$FIELD_SCRIPTS/prepare-workload-golden.sh"
  touch "$VM_DIR/golden-ready"
 fi
-date -u
-LANES=$lane bash "$FIELD_SCRIPTS/run-storage-tests.sh"
-date -u
-LANES=$lane bash "$FIELD_SCRIPTS/run-replacement-tests.sh"
-date -u
-FLEET_LANE=$lane bash "$FIELD_SCRIPTS/run-fleet-tests.sh"
+# FIX_TESTS picks the trials to rerun on this build.
+for tests in ${FIX_TESTS:-storage replacement fleet};do
+ date -u
+ case $tests in
+  storage) LANES=$lane bash "$FIELD_SCRIPTS/run-storage-tests.sh";;
+  replacement) LANES=$lane bash "$FIELD_SCRIPTS/run-replacement-tests.sh";;
+  fleet) FLEET_LANE=$lane bash "$FIELD_SCRIPTS/run-fleet-tests.sh";;
+  window) LANES=$lane bash "$FIELD_SCRIPTS/run-window-tests.sh";;
+  upgrade)
+   # E2 on this build, with the application health checks that the
+   # pod-network and wrong-content faults need, and a healthy control.
+   if ! test -f "$FIELD_ROOT/fault-build-$lane/done";then
+    FAULT_MODES="healthy-control init-crash pod-network wrong-content incompatible-state" bash "$FIELD_SCRIPTS/build-fault-bundles.sh" "$FIELD_ROOT/build-$lane/out/amd64" "$lane"
+    bash "$FIELD_SCRIPTS/prepare-negative-bundles.sh" "$lane"
+    touch "$FIELD_ROOT/fault-build-$lane/done"
+   fi
+   HEALTH_CHECKS_FILE=$FIELD_SCRIPTS/application-health-checks.json UPGRADE_CASES="healthy-control init-crash pod-network wrong-content incompatible-state tampered untrusted" bash "$FIELD_SCRIPTS/run-upgrade-kuberoot.sh" "$lane";;
+  *) printf 'Unknown FIX_TESTS entry: %s\n' "$tests" >&2; exit 2;;
+ esac
+done
 date -u
 printf 'Fix lane %s finished.\n' "$lane"
