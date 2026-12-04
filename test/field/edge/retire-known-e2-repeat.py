@@ -6,7 +6,9 @@ Public captures, complete client records and measurements are never removed.
 import argparse,datetime,json,pathlib
 p=argparse.ArgumentParser();p.add_argument('disk',type=pathlib.Path);p.add_argument('--dry-run',action='store_true');a=p.parse_args();disk=a.disk
 root=pathlib.Path('/work/field-edge');d=disk.parent
-assert disk.name=='system.raw' and disk.resolve().is_relative_to(root/'results') and not disk.is_symlink()
+assert disk.name=='system.raw' and not disk.is_symlink()
+# Only E2 repetitions under results/ can be retired; any other disk is kept.
+if not disk.resolve().is_relative_to(root/'results'):raise SystemExit(1)
 if not d.name.startswith('E2-v2-') or not (d/'result.json').is_file():raise SystemExit(1)
 r=json.loads((d/'result.json').read_text());m=r.get('metrics',{});rep=r.get('repetition',0)
 if not (r.get('measurement_protocol')=='upgrade-client-disconnect-v2' and r.get('scenario_id')=='E2' and rep>1 and r.get('status')=='failed' and m.get('fault_verified') and not m.get('unexpected_block_io_failures') and not m.get('driver_overloads')):raise SystemExit(1)

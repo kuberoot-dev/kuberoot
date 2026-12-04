@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-for lane in release-testkey main; do
+for lane in ${LANES:-release-testkey main}; do
  source "$FIELD_SCRIPTS/select-product.sh" "$lane"
  source "$FIELD_SCRIPTS/select-good-bundle.sh" "$lane"
  export GOLDEN=$VM_DIR
