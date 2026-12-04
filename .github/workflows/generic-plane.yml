@@ -94,6 +94,23 @@ jobs:
           self/hack/e2e/build-image.sh src /mnt/work "$version"
           sudo chown -R "$USER" /mnt/work/out
           ls -l /mnt/work/out/amd64
+      - name: size of the root filesystem
+        run: |
+          sudo apt-get install -y -qq squashfs-tools >/dev/null
+          d=/mnt/work/size; mkdir -p $d
+          f=/mnt/work/out/amd64/rootfs.squashfs
+          unsquashfs -lls "$f" >$d/rootfs.list
+          # Regular files only: the uncompressed size of what the root carries.
+          files=$(awk '$1 ~ /^-/ {n++; s+=$3} END {printf "%d %d", n, s}' $d/rootfs.list)
+          container=$(grep -E 'squashfs-root/usr/(bin/(kubelet|kube-proxy|kube-scheduler|containerd|containerd-shim-runc-v2|ctr|runc|crictl)|libexec/cni/)' $d/rootfs.list | awk '$1 ~ /^-/ {s+=$3} END {printf "%d", s}')
+          printf '{"distro": "%s", "which": "%s", "squashfs_bytes": %d, "files": %d, "files_bytes": %d, "container_files_bytes": %d}\n' \
+            ${{ matrix.distro }} ${{ matrix.which }} $(stat -c %s "$f") $files "$container" | tee $d/size.json
+          { echo "### rootfs ${{ matrix.distro }} ${{ matrix.which }}"; echo '```'; cat $d/size.json; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: size-${{ matrix.distro }}-${{ matrix.which }}
+          retention-days: 30
+          path: /mnt/work/size/
       - uses: actions/upload-artifact@v4
         with:
           name: image-${{ matrix.distro }}-${{ matrix.which }}

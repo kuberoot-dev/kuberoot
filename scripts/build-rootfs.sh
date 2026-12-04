@@ -49,8 +49,14 @@ if grep -q '/usr/bin/kuberoot-apiserver' "$ROOT/distros/$DISTRO/profile.yaml" 2>
   [ -f "$OUT/kuberoot-apiserver" ] || { echo "no kuberoot-apiserver in $OUT (build-generic-apiserver.sh)" >&2; exit 1; }
   install -D -m 0755 "$OUT/kuberoot-apiserver" "$r/usr/bin/kuberoot-apiserver"
 fi
+# A distribution none of whose services is a kubelet or a container runtime
+# (router, iot) runs no pods: its root carries no kubelet, kube-proxy,
+# kube-scheduler, containerd, runc or CNI plugins.
+containers=1
+grep -qE '/usr/bin/(kubelet|containerd|crio)([^a-z-]|$)' "$ROOT/distros/$DISTRO/profile.yaml" || containers=""
 for b in kube-apiserver kube-controller-manager kube-scheduler kubelet kube-proxy kubectl; do
   [ -z "$generic" ] || [ "$b" != kube-apiserver ] || continue
+  case "$b" in kube-scheduler|kubelet|kube-proxy) [ -n "$containers" ] || continue ;; esac
   if [ "$DISTRO" = slim ] && [ "$b" != kubectl ]; then
     mkdir -p "$r/usr/bin"
     ln -s kuberoot-control "$r/usr/bin/$b"
@@ -65,6 +71,7 @@ for b in kube-apiserver kube-controller-manager kube-scheduler kubelet kube-prox
   fetch "https://dl.k8s.io/release/$K8S_VERSION/bin/linux/$ARCH/$b" "$b-$K8S_VERSION"
   install -D -m 0755 "$CACHE/$b-$K8S_VERSION" "$r/usr/bin/$b"
 done
+if [ -n "$containers" ]; then
 fetch "https://github.com/containerd/containerd/releases/download/v$CONTAINERD_VERSION/containerd-static-$CONTAINERD_VERSION-linux-$ARCH.tar.gz" "containerd-$CONTAINERD_VERSION.tgz"
 tar -xzf "$CACHE/containerd-$CONTAINERD_VERSION.tgz" -C $r/usr bin/containerd bin/containerd-shim-runc-v2 bin/ctr
 fetch "https://github.com/opencontainers/runc/releases/download/$RUNC_VERSION/runc.$ARCH" "runc-$RUNC_VERSION"
@@ -72,6 +79,7 @@ install -m 0755 "$CACHE/runc-$RUNC_VERSION" $r/usr/bin/runc
 fetch "https://github.com/containernetworking/plugins/releases/download/$CNI_VERSION/cni-plugins-linux-$ARCH-$CNI_VERSION.tgz" "cni-$CNI_VERSION.tgz"
 mkdir -p $r/usr/libexec/cni
 tar -xzf "$CACHE/cni-$CNI_VERSION.tgz" -C $r/usr/libexec/cni ./bridge ./host-local ./loopback ./portmap
+fi
 if [ "$DISTRO" = slim ]; then
   ln -s kuberoot-control "$r/usr/bin/kine"
 else
