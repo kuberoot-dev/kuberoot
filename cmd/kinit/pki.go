@@ -92,13 +92,13 @@ func createClusterPKI(node nodeInfo, cn clusterNet) error {
 			return fmt.Errorf("issue %s: %w", s.file, err)
 		}
 	}
-	return createAggregationPKI(ca)
+	return createAggregationPKI(ca, node.name)
 }
 
 // createAggregationPKI lets the cluster API server reach the node API: the
 // front proxy identity it forwards requests with, a serving certificate the
 // cluster CA vouches for, and the node API's own identity for delegated checks.
-func createAggregationPKI(clusterCA *authority) error {
+func createAggregationPKI(clusterCA *authority, nodeName string) error {
 	frontProxy, err := loadOrCreateAuthority("front-proxy-ca", "kuberoot-front-proxy-ca")
 	if err != nil {
 		return err
@@ -109,7 +109,7 @@ func createAggregationPKI(clusterCA *authority) error {
 	}
 	for _, s := range []certSpec{
 		{file: "node-api-cluster", commonName: nodeAPIServiceDNS, usages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-			dnsNames: []string{nodeAPIServiceDNS, "kuberoot-node.kube-system.svc.cluster.local"}},
+			dnsNames: []string{nodeAPIServiceDNS, "kuberoot-node.kube-system.svc.cluster.local", memberServerName(nodeName)}},
 		{file: "node-api-delegation", commonName: "kuberoot:node-api", usages: client},
 		// The control plane node API reaches member node APIs with this identity.
 		{file: "node-api-proxy", commonName: "kuberoot:node-api-proxy", usages: client},
@@ -120,6 +120,12 @@ func createAggregationPKI(clusterCA *authority) error {
 	}
 	return nil
 }
+
+// memberServerName is the name the node APIs of the other control planes
+// expect this node's certificate to carry when they reach it, as they do a
+// worker's (nodeapi.MemberServerName): without it, a control plane cannot
+// reach the node API of another control plane in its cluster.
+func memberServerName(nodeName string) string { return nodeName + "." + nodeAPIServiceDNS }
 
 // createNodePKI issues the node's own trust root, separate from the cluster's:
 // the node API exists before a cluster does and outlives it.
