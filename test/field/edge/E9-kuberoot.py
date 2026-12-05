@@ -62,6 +62,14 @@ try:
  bundle=root/'www'/os.environ['GOOD_BUNDLE_URL'].rsplit('/',1)[1];metrics['actual_signed_bundle_bytes']=bundle.stat().st_size;metrics['requested_cut_percent']=a.cut_percent;metrics['ideal_bytes_per_10min_window']=150000000;metrics['bundle_differs_from_proposed_200MiB']=bundle.stat().st_size!=200*1024**2
  # Windows open for 10 minutes once an hour; E9_WINDOWS (default 2) of them are observed.
  windows=int(os.environ.get('E9_WINDOWS','2'));assert 2<=windows<=4;observe_window_seconds=3600*(windows-1)+600;observe_seconds=observe_window_seconds+300;metrics['observed_windows']=windows
+ # The journal service returns its whole file from /records. Four windows
+ # leave about 115 MB of records, more than the 96 MiB limit set in the golden
+ # image, and the final read would end the container. Raise it before the baseline.
+ if windows>3:
+  kube('-n','field','set','resources','deployment/append','--limits=memory=384Mi')
+  r=subprocess.run(['kubectl','-n','field','rollout','status','deployment/append','--timeout=300s'],env=env,text=True,capture_output=True,timeout=320)
+  assert r.returncode==0,r.stderr[:300]
+  metrics['append_memory_limit']='384Mi'
  subprocess.run(['bash',str(s/'prepare-observer.sh')],env=env,check=True)
  gateway('sudo nft delete table inet field_transfer 2>/dev/null || true; sudo nft add table inet field_transfer; sudo nft add chain inet field_transfer forwarded "{ type filter hook forward priority 0; policy accept; }"; sudo nft add rule inet field_transfer forwarded ip daddr 10.78.0.11 tcp sport 15004 counter')
  gateway(f'nohup python3 /home/observer/observer.py --http http://10.78.0.11:30080 --append http://10.78.0.11:30081 --kubeconfig /home/observer/kubeconfig --seconds {observe_seconds} --stop-file /home/observer/{name}.stop --output /home/observer/{name}.jsonl >/home/observer/{name}.log 2>&1 </dev/null &')

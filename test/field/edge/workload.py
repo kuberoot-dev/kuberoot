@@ -38,6 +38,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def chunks(self, size=None):
+        # Records are appended and synced before they are acknowledged, so the
+        # bytes below a size taken under the lock do not change while read.
+        if size is None:
+            with LOCK:
+                size = self.server.records.stat().st_size
+        with open(self.server.records, 'rb') as f:
+            while size > 0:
+                chunk = f.read(min(size, 1024 * 1024))
+                if not chunk:
+                    break
+                size -= len(chunk)
+                yield chunk
+
     def do_GET(self):
         if self.path == '/http':
             self.respond(200, BODY)
@@ -45,15 +59,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.server.records is None:
                 self.respond(200, b'healthy')
                 return
-            with LOCK:
-                data = self.server.records.read_bytes()
-            records = [data[i:i+1024] for i in range(0, len(data), 1024)]
-            valid = all(len(r) == 1024 and r[:20].isdigit() and r[20:] == b'W' * 1004 for r in records)
+            valid = all(len(r) == 1024 and r[:20].isdigit() and r[20:] == b'W' * 1004
+                        for chunk in self.chunks() for r in (chunk[i:i+1024] for i in range(0, len(chunk), 1024)))
             self.respond(200 if valid else 503, b'healthy' if valid else b'incompatible record format')
         elif self.path == '/records' and self.server.records is not None:
+            # Stream the journal: after hours of appends it outgrows the
+            # container's memory limit, and reading it whole ends the container.
             with LOCK:
-                data = self.server.records.read_bytes()
-            self.respond(200, data)
+                size = self.server.records.stat().st_size
+            self.send_response(200)
+            self.send_header('Content-Length', str(size))
+            self.end_headers()
+            for chunk in self.chunks(size):
+                self.wfile.write(chunk)
         else:
             self.respond(404, b'unknown endpoint')
 
