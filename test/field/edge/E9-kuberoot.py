@@ -29,7 +29,13 @@ def pull_observer(name):
 # fetch it on the gateway and pull it compressed, like the observer file.
 def pull_records():
  import gzip
- r=subprocess.run([G,'curl --fail --silent --show-error --max-time 120 -o /tmp/field-records http://10.78.0.11:30081/records && gzip -c /tmp/field-records'],capture_output=True,timeout=300)
+ # A release staged with reboot: true restarts the node in its window; the
+ # application answers again only after the pods are back, so keep asking.
+ deadline=time.monotonic()+600
+ while True:
+  r=subprocess.run([G,'curl --fail --silent --show-error --max-time 120 -o /tmp/field-records http://10.78.0.11:30081/records && gzip -c /tmp/field-records'],capture_output=True,timeout=300)
+  if r.returncode==0 or time.monotonic()>deadline:break
+  time.sleep(10)
  assert r.returncode==0,r.stderr.decode(errors='replace')[:300]
  return gzip.decompress(r.stdout).decode()
 def network(mode):
@@ -93,6 +99,7 @@ try:
  after=json.loads(kube('get','bootentries','-o','json',node=True).stdout);(d/'bootentries-after.json').write_text(json.dumps(after,indent=2))
  after_node=json.loads(kube('get','nodes','-o','json').stdout)['items'][0];metrics['boot_id_unchanged']=after_node['status']['nodeInfo']['bootID']==before_boot
  if last_phase not in ['Writing','Staged'] and not metrics['boot_id_unchanged']:errors.append('boot changed before a verified/staged release was observed')
+ metrics['booted_slot_after']=next((e["metadata"]["name"] for e in after.get('items',[]) if e.get('status',{}).get('booted') or e.get('booted')),None)
  metrics['observed_restart_in_second_window']=len(manual)>0
  # Preserve real request Range evidence for this interval only.
  server=root/'bundle-requests.jsonl'
