@@ -64,9 +64,9 @@ spec:
     # timers stayed for good on the CPU that set them and, run by a ktimers
     # thread a busy SCHED_FIFO loop starved, kept the tick on
     # (OCPBUGS-142415); the test in pkg/distro holds this to a kernel of
-    # 6.9 or later. Soft lockup checks wake CPUs of real-time work too.
+    # 6.9 or later. (The kernel is built without the soft and hard lockup
+    # detectors, so there is no kernel.watchdog to turn off.)
     kernel.timer_migration: "0"
-    kernel.watchdog: "0"
   roles:
     controlPlane:
       generators: [node, cluster, etcd, containers, kubelet]
