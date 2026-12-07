@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Turns the evidence of one RT-B0 run into its results line.
+
+  b0-record.py <product> <evidence dir> <round> <order>
+
+Pass means: the settings were recorded, they match the product's declared
+configuration (kuberoot rt's kernel arguments, kubelet settings and
+sysctls; preempt=full instead of PREEMPT_RT on Talos), a Guaranteed pod was
+allowed SCHED_FIFO, and cyclictest ran. Latency is recorded, not judged.
+"""
+import json, pathlib, subprocess, sys
+
+p, out, rnd, order = sys.argv[1], pathlib.Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+scripts = pathlib.Path(__file__).parent
+
+
+def load(name, default=None):
+    try:
+        return json.loads((out / name).read_text())
+    except Exception:
+        return default
+
+
+settings = {}
+for line in (out / 'settings.tsv').read_text().splitlines() if (out / 'settings.tsv').exists() else []:
+    if '\t' in line:
+        k, v = line.split('\t', 1)
+        settings[k] = v
+configz = (load('configz.json', {}) or {}).get('kubeletconfig', {})
+rtcheck = load('rtcheck.json', {}) or {}
+product = load('product.json', {}) or {}
+
+
+def summary(path):
+    if not path.exists() or path.stat().st_size == 0:
+        return None
+    try:
+        return json.loads(subprocess.run([sys.executable, str(scripts / 'ct-summary.py'), str(path)],
+                                         capture_output=True, text=True, check=True).stdout)
+    except Exception:
+        return None
+
+
+ct = summary(out / 'cyclictest.json')
+floor_ct = summary(out / 'floor' / 'cyclictest.json')
+reasons = []
+want = {'nohz_full': '2-3', 'timer_migration': '0', 'watchdog': '0', 'sched_rt_runtime_us': '950000'}
+for k, v in want.items():
+    if settings.get(k) != v:
+        reasons.append(f'{k}={settings.get(k)!r}, want {v!r}')
+cmdline = settings.get('cmdline', '')
+for a in ['irqaffinity=0-1', 'skew_tick=1']:
+    if a not in cmdline:
+        reasons.append(f'{a} not on the command line')
+if 'rcu_nocbs=2-' not in cmdline:
+    reasons.append('rcu_nocbs not on the command line')
+kubelet_want = {'cpuManagerPolicy': 'static', 'reservedSystemCPUs': '0-1', 'memoryManagerPolicy': 'Static',
+                'topologyManagerPolicy': 'single-numa-node'}
+for k, v in kubelet_want.items():
+    if configz.get(k) != v:
+        reasons.append(f'kubelet {k}={configz.get(k)!r}, want {v!r}')
+if (configz.get('cpuManagerPolicyOptions') or {}).get('full-pcpus-only') != 'true':
+    reasons.append('kubelet full-pcpus-only not set')
+version = settings.get('version', '')
+if p == 'talos':
+    if 'preempt=full' not in cmdline:
+        reasons.append('preempt=full not on the command line')
+elif 'PREEMPT_RT' not in version:
+    reasons.append('kernel is not PREEMPT_RT')
+if not rtcheck.get('fifo80'):
+    reasons.append(f"SCHED_FIFO refused in a Guaranteed pod: {rtcheck.get('fifo_error') or 'no rtcheck output'}")
+if not ct or not ct.get('all'):
+    reasons.append('cyclictest produced no result')
+
+cpustat = load('cyclictest-cpustat-delta.json', {}) or {}
+floor_cpustat = load('floor/cpustat-delta.json', {}) or {}
+record = {
+    'test_id': 'RT-B0', 'product': p, 'round': rnd, 'order': order,
+    'os': product.get('os'), 'kernel': settings.get('osrelease'), 'kernel_version': version,
+    'kubernetes': product.get('kubernetes'), 'kubernetes_version': product.get('kubernetes_version'),
+    'vcpu': 4, 'ram_mib': 6144, 'load': 'none', 'fault': 'none',
+    'settings': {k: settings.get(k) for k in ['cmdline', 'nohz_full', 'isolated', 'clocksource', 'sched_rt_runtime_us',
+                                               'timer_migration', 'watchdog', 'CONFIG_RT_GROUP_SCHED', 'CONFIG_PREEMPT_RT',
+                                               'CONFIG_PREEMPT_DYNAMIC', 'CONFIG_HZ', 'irq_affinity', 'irq_effective',
+                                               'device_irqs_cpu2_3', 'cpu_manager_state']},
+    'kubelet': {k: configz.get(k) for k in ['cpuManagerPolicy', 'cpuManagerPolicyOptions', 'reservedSystemCPUs',
+                                            'memoryManagerPolicy', 'topologyManagerPolicy', 'cpuCFSQuota']},
+    'fifo_in_pod': rtcheck.get('fifo80'), 'fifo_error': rtcheck.get('fifo_error') or None,
+    'probe_pod': {k: rtcheck.get(k) for k in ['cpus', 'cpu_max', 'cpuset_effective', 'mlockall']},
+    'cyclictest_seconds': 300, 'cyclictest': ct,
+    'samples': (ct or {}).get('all', {}).get('samples'),
+    'host_noise': {'pod_cpu_stat_delta': cpustat, 'floor_pod_cpu_stat_delta': floor_cpustat,
+                   'floor_cyclictest': floor_ct,
+                   'floor_osnoise': (out / 'floor' / 'osnoise.txt').read_text()[-2000:] if (out / 'floor' / 'osnoise.txt').exists() else None},
+    'quota_throttled': (cpustat.get('nr_throttled') or 0) > 0,
+    'boot_to_ready_seconds': int((out / 'boot-to-ready-seconds').read_text()) if (out / 'boot-to-ready-seconds').exists() else None,
+    'pass': not reasons, 'reason': '; '.join(reasons) or None,
+    'artifacts': str(out),
+}
+print(json.dumps(record, sort_keys=True))

@@ -1,0 +1,64 @@
+# Sourced: boots a fresh clone of a product's golden disk as the DUT and
+# waits for its single-node cluster. Sets RUN (the run directory).
+dut_up() { # dut_up <product>
+  local p=$1
+  RUN=$RT_ROOT/run/dut
+  vm_stop "$RUN" 2>/dev/null || true
+  [ ! -d "$RUN" ] || mv "$RUN" "/work/trash/run-dut-$(date +%s)"
+  clone "$RT_GOLDEN/$p" "$RUN"
+  cp "$RT_GOLDEN/$p/kubeconfig" "$RUN/kubeconfig"
+  echo "$p" > "$RUN/product"
+  vm_start dut "$RUN"
+  local t0=$SECONDS
+  until_ok 900 kc get --raw /readyz || { echo "$p: API not ready in 900s" >&2; return 1; }
+  kc wait --for=condition=Ready nodes --all --timeout=600s >/dev/null
+  # Pods of the cluster itself settle after the node turns Ready.
+  local good=0
+  for _ in $(seq 1 60); do
+    if kc get pods -A --no-headers 2>/dev/null | awk '{n++} $4!="Running" && $4!="Completed"{bad=1} END{exit (bad || n==0)}'; then
+      good=$((good + 1)); [ $good -ge 2 ] && break
+    else good=0; fi
+    sleep 10
+  done
+  echo $((SECONDS - t0)) > "$RUN/boot-to-ready-seconds"
+  kc get ns rt-field >/dev/null 2>&1 || kc create ns rt-field >/dev/null
+  # Privileged pods (the inspector) need the namespace's consent where
+  # Pod Security admission enforces a default (Talos).
+  kc label ns rt-field --overwrite pod-security.kubernetes.io/enforce=privileged >/dev/null
+}
+dut_down() { vm_stop "$RUN"; }
+
+# probe_pod <name> <cpus> <command...>: a Guaranteed pod on whole CPUs with
+# CAP_SYS_NICE and CAP_IPC_LOCK, the way an RT loop runs (README of rt).
+probe_pod() {
+  local name=$1 cpus=$2; shift 2
+  local args; args=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "$@")
+  kc -n rt-field delete pod "$name" --ignore-not-found --wait=true >/dev/null
+  kc -n rt-field apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: {name: $name}
+spec:
+  restartPolicy: Never
+  ${PROBE_HOSTNET:+hostNetwork: true}
+  containers:
+  - name: probe
+    image: ${PROBE_IMAGE:-10.0.2.2:5000/rt-probe:v1}
+    imagePullPolicy: IfNotPresent
+    command: $args
+    securityContext:
+      capabilities: {add: [SYS_NICE, IPC_LOCK]}
+    resources:
+      requests: {cpu: "$cpus", memory: 256Mi}
+      limits: {cpu: "$cpus", memory: 256Mi}
+YAML
+}
+pod_wait_done() { # pod_wait_done <name> <seconds>
+  local deadline=$((SECONDS + $2)) ph
+  while [ $SECONDS -lt $deadline ]; do
+    ph=$(kc -n rt-field get pod "$1" -o jsonpath='{.status.phase}' 2>/dev/null || true)
+    case "$ph" in Succeeded|Failed) echo "$ph"; return 0 ;; esac
+    sleep 5
+  done
+  echo timeout; return 1
+}
