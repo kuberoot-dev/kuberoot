@@ -40,8 +40,22 @@ func TestRTProfileKubelet(t *testing.T) {
 		t.Fatalf("the rt kubelet hands out CPUs by %v", p.Spec.Kubelet["cpuManagerPolicy"])
 	}
 	base := fmt.Sprintf(kubeletConfig, "/ca.crt", "10.96.0.10", "/srv.crt", "/srv.key")
-	if _, err := withDistroKubelet(base, p.Spec.Kubelet); err != nil {
+	got, err := withDistroKubelet(base, p.Spec.Kubelet)
+	if err != nil {
 		t.Fatal(err)
+	}
+	var cfg map[string]any
+	if err := yaml.Unmarshal([]byte(got), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	// Pods of every class stay off the node's own CPUs, and Guaranteed pods
+	// get whole cores.
+	opts, _ := cfg["cpuManagerPolicyOptions"].(map[string]any)
+	if opts["strict-cpu-reservation"] != "true" || opts["full-pcpus-only"] != "true" {
+		t.Fatalf("CPU manager options of the rt kubelet: %v", opts)
+	}
+	if cfg["reservedSystemCPUs"] != "0-1" {
+		t.Fatalf("the rt kubelet keeps CPUs %v for the node", cfg["reservedSystemCPUs"])
 	}
 }
 

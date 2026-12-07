@@ -208,6 +208,8 @@ spec:
 
 A task with CAP_SYS_NICE runs at a real-time priority (SCHED_FIFO); real-time tasks may take a CPU whole, and the kernel's fair server keeps the node's own work running beside them.
 
+CPUs 0 and 1 belong to the node alone (the kubelet's `strict-cpu-reservation`): pods of the Burstable and BestEffort classes, and Guaranteed pods that ask for part of a CPU, run on the CPUs past them that no pod holds whole, and the kubelet moves them off a CPU when it gives that CPU to a Guaranteed pod. So the kubelet, containerd and the node API keep their CPUs even when a pod spins at a real-time priority, including a loop that starts before the kubelet has moved it to its own CPUs. Those pods need at least one such CPU left: when Guaranteed pods hold every CPU past the first two, the kubelet has nowhere to run the others and refuses its own records at its next restart, until the node reboots. A pod that runs on the node and requests part of a CPU keeps one free: the scheduler counts its request, so whole CPUs for the others come only out of what is left.
+
 A loop that must finish its work by a deadline, every period, asks for SCHED_DEADLINE instead: the kernel then reserves it a share of the CPU and runs it before anything else when its deadline comes first (earliest deadline first). The pod names the reservation in an annotation per container, `deadline.rt.kuberoot.dev/<container>`:
 
 ```yaml

@@ -18,6 +18,13 @@ spec:
     cpuManagerPolicy: static
     cpuManagerPolicyOptions:
       full-pcpus-only: "true"
+      # CPUs 0 and 1 are the node's alone: pods of the Burstable and
+      # BestEffort classes run on the CPUs past them that no Guaranteed pod
+      # holds, and leave a CPU when the kubelet gives it to one. Without it
+      # they would share CPUs 0 and 1 with kubelet, containerd and the node
+      # API, and a real-time task in such a pod, or one that starts before
+      # the kubelet moves it to its own CPUs, would take them from the node.
+      strict-cpu-reservation: "true"
     reservedSystemCPUs: "0-1"
     # Memory of such pods from the NUMA node of their CPUs.
     memoryManagerPolicy: Static
