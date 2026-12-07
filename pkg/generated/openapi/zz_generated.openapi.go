@@ -1919,9 +1919,16 @@ func schema_pkg_apis_node_v1alpha1_LatencyTestSpec(ref common.ReferenceCallback)
 				Properties: map[string]spec.Schema{
 					"durationSeconds": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DurationSeconds the test runs; 60 when 0.",
+							Description: "DurationSeconds the test runs; 60 when 0, at most 604800 (a week). Published practice qualifies a node over 12 to 24 hours under load.",
 							Type:        []string{"integer"},
 							Format:      "int32",
+						},
+					},
+					"maxLatencyMicroseconds": {
+						SchemaProps: spec.SchemaProps{
+							Description: "MaxLatencyMicroseconds is the most a wake-up may be late, on any CPU measured: a test that saw a later one fails, with its results, and says on which CPUs. 0 sets no limit.",
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"cpus": {
@@ -1973,7 +1980,7 @@ func schema_pkg_apis_node_v1alpha1_LatencyTestStatus(ref common.ReferenceCallbac
 				Properties: map[string]spec.Schema{
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Phase: Pending, Running, Succeeded or Failed.",
+							Description: "Phase: Pending, Running, Succeeded or Failed. A test that ran to its end and saw a wake-up later than MaxLatencyMicroseconds failed.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -2030,6 +2037,25 @@ func schema_pkg_apis_node_v1alpha1_LatencyTestStatus(ref common.ReferenceCallbac
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"integer"},
 							Format: "int64",
+						},
+					},
+					"overLimitCPUs": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-type": "atomic",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "OverLimitCPUs are the CPUs that woke a measuring thread later than MaxLatencyMicroseconds.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"integer"},
+										Format: "int32",
+									},
+								},
+							},
 						},
 					},
 				},

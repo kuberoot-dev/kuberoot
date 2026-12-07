@@ -681,8 +681,13 @@ type LatencyTest struct {
 }
 
 type LatencyTestSpec struct {
-	// DurationSeconds the test runs; 60 when 0.
+	// DurationSeconds the test runs; 60 when 0, at most 604800 (a week).
+	// Published practice qualifies a node over 12 to 24 hours under load.
 	DurationSeconds int32 `json:"durationSeconds,omitempty"`
+	// MaxLatencyMicroseconds is the most a wake-up may be late, on any CPU
+	// measured: a test that saw a later one fails, with its results, and
+	// says on which CPUs. 0 sets no limit.
+	MaxLatencyMicroseconds int64 `json:"maxLatencyMicroseconds,omitempty"`
 	// CPUs to measure, as a list like 2-3; the CPUs kept for real-time work
 	// (those without a timer tick) when empty, or all CPUs if none is.
 	CPUs string `json:"cpus,omitempty"`
@@ -702,7 +707,8 @@ type LatencyTestSpec struct {
 }
 
 type LatencyTestStatus struct {
-	// Phase: Pending, Running, Succeeded or Failed.
+	// Phase: Pending, Running, Succeeded or Failed. A test that ran to its
+	// end and saw a wake-up later than MaxLatencyMicroseconds failed.
 	Phase      string       `json:"phase,omitempty"`
 	Message    string       `json:"message,omitempty"`
 	StartedAt  *metav1.Time `json:"startedAt,omitempty"`
@@ -714,6 +720,10 @@ type LatencyTestStatus struct {
 	MaxMicroseconds   int64        `json:"maxMicroseconds,omitempty"`
 	P99Microseconds   int64        `json:"p99Microseconds,omitempty"`
 	P9999Microseconds int64        `json:"p9999Microseconds,omitempty"`
+	// OverLimitCPUs are the CPUs that woke a measuring thread later than
+	// MaxLatencyMicroseconds.
+	// +listType=atomic
+	OverLimitCPUs []int32 `json:"overLimitCPUs,omitempty"`
 }
 
 // CPULatency is what one CPU's measuring thread saw.

@@ -1018,6 +1018,11 @@ func (in *LatencyTestStatus) DeepCopyInto(out *LatencyTestStatus) {
 		*out = make([]CPULatency, len(*in))
 		copy(*out, *in)
 	}
+	if in.OverLimitCPUs != nil {
+		in, out := &in.OverLimitCPUs, &out.OverLimitCPUs
+		*out = make([]int32, len(*in))
+		copy(*out, *in)
+	}
 	return
 }
 

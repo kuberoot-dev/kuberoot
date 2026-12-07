@@ -37,6 +37,11 @@ const (
 // in the maximum.
 const HistogramMicroseconds = 10000
 
+// MaxDurationSeconds bounds a test: a week. Qualifying a node takes 12 to
+// 24 hours under load (rt-tests, OSADL, OpenShift's latency tests), and
+// a test runs alone, so a longer one only keeps the next waiting.
+const MaxDurationSeconds = 7 * 24 * 3600
+
 // Defaults fills what a test leaves unset.
 func Defaults(s node.LatencyTestSpec) node.LatencyTestSpec {
 	if s.DurationSeconds == 0 {
@@ -60,8 +65,10 @@ func Defaults(s node.LatencyTestSpec) node.LatencyTestSpec {
 // Validate refuses a test the node cannot run as asked.
 func Validate(s node.LatencyTestSpec) error {
 	switch {
-	case s.DurationSeconds < 0 || s.DurationSeconds > 3600:
-		return fmt.Errorf("durationSeconds: from 1 to 3600")
+	case s.DurationSeconds < 0 || s.DurationSeconds > MaxDurationSeconds:
+		return fmt.Errorf("durationSeconds: from 1 to %d", MaxDurationSeconds)
+	case s.MaxLatencyMicroseconds < 0:
+		return fmt.Errorf("maxLatencyMicroseconds: 0 (no limit) or more")
 	case s.Priority < 0 || s.Priority > 99:
 		return fmt.Errorf("priority: from 1 to 99")
 	case s.IntervalMicroseconds < 0 || (s.IntervalMicroseconds > 0 && s.IntervalMicroseconds < 50):
@@ -155,6 +162,28 @@ func Args(s node.LatencyTestSpec, cpus, out string) []string {
 		"--interval=" + strconv.Itoa(int(s.IntervalMicroseconds)), "--duration=" + strconv.Itoa(int(s.DurationSeconds)),
 		"--affinity=" + cpus, "--threads", "--mainaffinity=0",
 		"--histogram=" + strconv.Itoa(HistogramMicroseconds), "--json=" + out}
+}
+
+// Judge holds a finished test's results to its limit: a CPU that woke a
+// measuring thread later than MaxLatencyMicroseconds fails the test, and
+// the status says which CPUs did.
+func Judge(s node.LatencyTestSpec, st *node.LatencyTestStatus) {
+	st.OverLimitCPUs = nil
+	if s.MaxLatencyMicroseconds <= 0 {
+		return
+	}
+	var over []int
+	for _, c := range st.CPUs {
+		if c.MaxMicroseconds > s.MaxLatencyMicroseconds {
+			st.OverLimitCPUs = append(st.OverLimitCPUs, c.CPU)
+			over = append(over, int(c.CPU))
+		}
+	}
+	if len(over) > 0 {
+		st.Phase = "Failed"
+		st.Message = fmt.Sprintf("a wake-up was %dus late, over the limit of %dus, on CPUs %s",
+			st.MaxMicroseconds, s.MaxLatencyMicroseconds, FormatCPUList(over))
+	}
 }
 
 // Run runs a test and returns its results; dir holds its output.
