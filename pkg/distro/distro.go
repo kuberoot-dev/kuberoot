@@ -46,6 +46,10 @@ type Spec struct {
 	// Modules are loaded at boot, in order, from the out-of-tree modules
 	// built with the kernel; module loading is then disabled.
 	Modules []Module `json:"modules,omitempty"`
+	// HugePages are huge pages kinit reserves at boot, before the kubelet
+	// starts, by page size (2Mi, 1Gi); a node's OSConfig adds to them or
+	// changes their counts.
+	HugePages map[string]int64 `json:"hugePages,omitempty"`
 	// Kubelet holds fields of the KubeletConfiguration the distribution sets
 	// on top of the image's own, such as how the kubelet hands out CPUs.
 	Kubelet map[string]any `json:"kubelet,omitempty"`
