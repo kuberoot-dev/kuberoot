@@ -43,11 +43,13 @@ nk get kubeconfig admin -o jsonpath='{.kubeconfig}' > "$d/kubeconfig"
 kubectl --kubeconfig "$d/kubeconfig" config set-cluster "$(kubectl --kubeconfig "$d/kubeconfig" config view -o jsonpath='{.clusters[0].name}')" \
   --server=https://127.0.0.1:16443 --tls-server-name=10.79.0.11 >/dev/null
 RUN=$d
-until_ok 600 kc get nodes
+default_ns "$d/kubeconfig"
+has_node() { kc get nodes -o name | grep -q .; }
+until_ok 900 has_node
 kc wait --for=condition=Ready nodes --all --timeout=600s
 good=0
 for _ in $(seq 1 90); do
-  if kc get pods -A --no-headers 2>/dev/null | awk '{n++} $4!="Running" && $4!="Completed"{bad=1} END{exit (bad || n==0)}'; then
+  if kc get pods -A --no-headers 2>/dev/null | awk '{n++; split($3,r,"/")} ($4!="Running" || r[1]!=r[2]) && $4!="Completed"{bad=1} END{exit (bad || n==0)}'; then
     good=$((good + 1)); [ $good -ge 2 ] && break
   else good=0; fi
   sleep 20

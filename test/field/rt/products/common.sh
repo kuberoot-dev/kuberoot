@@ -69,7 +69,7 @@ wait_ready() { # wait_ready <kubectl...>
   # in a row 20 s apart (add-ons appear a while after the node is Ready).
   local good=0
   for _ in $(seq 1 90); do
-    if "$@" get pods -A --no-headers 2>/dev/null | awk '{n++} $4!="Running" && $4!="Completed"{bad=1} END{exit (bad || n==0)}'; then
+    if "$@" get pods -A --no-headers 2>/dev/null | awk '{n++; split($3,r,"/")} ($4!="Running" || r[1]!=r[2]) && $4!="Completed"{bad=1} END{exit (bad || n==0)}'; then
       good=$((good + 1)); [ $good -ge 2 ] && break
     else good=0; fi
     sleep 20

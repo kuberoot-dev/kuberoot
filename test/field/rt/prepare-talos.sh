@@ -40,7 +40,8 @@ cp "$OVMF_VARS" "$d/vars.fd"
 tc() { talosctl --talosconfig "$d/config/talosconfig" -e 127.0.0.1:15000 -n 10.79.0.11 "$@"; }
 log "talos: boot the $TALOS ISO"
 ISO=$iso vm_start dut "$d"
-until_ok 600 talosctl apply-config --insecure -e 127.0.0.1:15000 -n 127.0.0.1 --file "$d/config/controlplane.yaml" || { echo 'apply-config failed' >&2; exit 1; }
+# In maintenance mode talosctl dials the node itself: host:port here.
+until_ok 600 talosctl apply-config --insecure -n 127.0.0.1:15000 --file "$d/config/controlplane.yaml" || { echo 'apply-config failed' >&2; exit 1; }
 until_ok 900 tc version || { echo 'installed Talos does not answer' >&2; exit 1; }
 until_ok 600 tc bootstrap || { echo 'bootstrap refused' >&2; exit 1; }
 until_ok 600 tc kubeconfig --force "$d/kubeconfig"
@@ -52,11 +53,13 @@ vm_stop "$d"
 log "talos: boot from the installed disk"
 vm_start dut "$d"
 RUN=$d
-until_ok 900 kc get nodes
+default_ns "$d/kubeconfig"
+has_node() { kc get nodes -o name | grep -q .; }
+until_ok 900 has_node
 kc wait --for=condition=Ready nodes --all --timeout=600s
 good=0
 for _ in $(seq 1 90); do
-  if kc get pods -A --no-headers 2>/dev/null | awk '{n++} $4!="Running" && $4!="Completed"{bad=1} END{exit (bad || n==0)}'; then
+  if kc get pods -A --no-headers 2>/dev/null | awk '{n++; split($3,r,"/")} ($4!="Running" || r[1]!=r[2]) && $4!="Completed"{bad=1} END{exit (bad || n==0)}'; then
     good=$((good + 1)); [ $good -ge 2 ] && break
   else good=0; fi
   sleep 20

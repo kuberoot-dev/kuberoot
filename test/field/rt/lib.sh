@@ -142,7 +142,10 @@ cpustat_delta() { # cpustat_delta <before json> <after json>
 }
 
 # kc: kubectl against the DUT's cluster (kubeconfig of the run directory).
+# Inside a pod, kubectl falls back to the pod's own namespace when the
+# kubeconfig names none; default_ns pins the DUT's kubeconfig to default.
 kc() { kubectl --kubeconfig "$RUN/kubeconfig" --request-timeout=30s "$@"; }
+default_ns() { kubectl --kubeconfig "$1" config set-context --current --namespace=default >/dev/null; }
 
 # noise_probe <seconds> <out dir>: the round's host-noise floor. Boots a
 # clone of the null image (Debian 13, linux-image-rt-amd64, kuberoot's

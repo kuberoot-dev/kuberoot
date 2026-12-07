@@ -7,15 +7,18 @@ dut_up() { # dut_up <product>
   [ ! -d "$RUN" ] || mv "$RUN" "/work/trash/run-dut-$(date +%s)"
   clone "$RT_GOLDEN/$p" "$RUN"
   cp "$RT_GOLDEN/$p/kubeconfig" "$RUN/kubeconfig"
+  default_ns "$RUN/kubeconfig"
   echo "$p" > "$RUN/product"
   vm_start dut "$RUN"
   local t0=$SECONDS
   until_ok 900 kc get --raw /readyz || { echo "$p: API not ready in 900s" >&2; return 1; }
+  has_node() { kc get nodes -o name | grep -q .; }
+  until_ok 600 has_node
   kc wait --for=condition=Ready nodes --all --timeout=600s >/dev/null
   # Pods of the cluster itself settle after the node turns Ready.
   local good=0
   for _ in $(seq 1 60); do
-    if kc get pods -A --no-headers 2>/dev/null | awk '{n++} $4!="Running" && $4!="Completed"{bad=1} END{exit (bad || n==0)}'; then
+    if kc get pods -A --no-headers 2>/dev/null | awk '{n++; split($3,r,"/")} ($4!="Running" || r[1]!=r[2]) && $4!="Completed"{bad=1} END{exit (bad || n==0)}'; then
       good=$((good + 1)); [ $good -ge 2 ] && break
     else good=0; fi
     sleep 10
