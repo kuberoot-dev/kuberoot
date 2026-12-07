@@ -39,7 +39,10 @@ YAML
   k8s bootstrap --file /root/bootstrap.yaml
   k8s status --wait-ready --timeout 10m
   # The snap's containerd reads registry hosts from its config_path.
-  hosts=$(sed -n 's/^ *config_path *= *"\(.*\)"/\1/p' /var/snap/k8s/common/etc/containerd/config.toml | head -1)
+  ls -d /etc/containerd /var/snap/k8s/common/etc/containerd 2>/dev/null || true
+  hosts=$(cat /etc/containerd/config.toml /etc/containerd/conf.d/*.toml /var/snap/k8s/common/etc/containerd/config.toml 2>/dev/null |
+    sed -n "s/^ *config_path *= *[\"']\(.*\)[\"']/\1/p" | head -1)
+  hosts=${hosts:-/etc/containerd/hosts.d}
   echo "containerd registry hosts: ${hosts:-none}"
   mkdir -p "$hosts/10.0.2.2:5000"
   printf 'server = "http://10.0.2.2:5000"\n[host."http://10.0.2.2:5000"]\n  capabilities = ["pull", "resolve"]\n' > "$hosts/10.0.2.2:5000/hosts.toml"

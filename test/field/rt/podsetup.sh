@@ -14,7 +14,7 @@ apt-get update -qq
 apt-get install -y -qq qemu-system-x86 qemu-utils ovmf asciinema curl ca-certificates python3 jq iproute2 \
   procps genisoimage openssh-client squashfs-tools cpio zstd xz-utils e2fsprogs mtools dosfstools \
   rt-tests rtla stress-ng iperf3 fio gcc make libc6-dev libnuma-dev flex bison bc libelf-dev libssl-dev \
-  git rsync file socat gifsicle python3-pil skopeo kmod fdisk >/dev/null
+  git rsync file socat gifsicle python3-pil python3-yaml skopeo kmod fdisk >/dev/null
 # hackbench ships in rt-tests.
 command -v hackbench cyclictest rtla stress-ng iperf3 fio >/dev/null
 if ! test -x /work/bin/agg; then

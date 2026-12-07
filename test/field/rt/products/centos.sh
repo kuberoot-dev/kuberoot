@@ -4,6 +4,7 @@
 # kuberoot ships; the pod network is a bridge CNI configuration, as on
 # kuberoot's single node.
 . /tmp/common.sh
+export PATH=/usr/local/sbin:/usr/local/bin:$PATH
 K8S_MINOR=${K8S_MINOR:-v1.37}
 CONTAINERD_VERSION=${CONTAINERD_VERSION:-2.4.2}
 RUNC_VERSION=${RUNC_VERSION:-v1.5.2}

@@ -15,65 +15,31 @@ vm_stop "$d" 2>/dev/null || true
 mkdir -p "$d"
 # A failed step must not leave the VM holding the DUT's ports.
 trap 'vm_stop "$d"' EXIT
-{ cat <<'YAML'
-machine:
-  install:
-    extraKernelArgs: [preempt=full, nohz_full=2-3, rcu_nocbs=2-3, irqaffinity=0-1, skew_tick=1]
-  kubelet:
-    nodeIP:
-      validSubnets: [10.79.0.0/24]
-    extraConfig:
+# Talos 1.14 installs with UnattendedInstallConfig, which carries no kernel
+# arguments (.machine.install.extraKernelArgs does not combine with it);
+# the documented way is an Image Factory schematic, whose ISO and installer
+# carry the arguments in their UKI command line.
+cat > "$d/schematic.yaml" <<'YAML'
+customization:
+  extraKernelArgs: [preempt=full, nohz_full=2-3, rcu_nocbs=2-3, irqaffinity=0-1, skew_tick=1]
 YAML
-  sed 's/^/      /' <<'YAML'
-cpuManagerPolicy: static
-cpuManagerPolicyOptions:
-  full-pcpus-only: "true"
-reservedSystemCPUs: "0-1"
-memoryManagerPolicy: Static
-reservedMemory:
-- numaNode: 0
-  limits:
-    memory: 1124Mi
-kubeReserved:
-  memory: 512Mi
-systemReserved:
-  memory: 512Mi
-evictionHard:
-  memory.available: 100Mi
-topologyManagerPolicy: single-numa-node
-YAML
-  cat <<'YAML'
-  sysctls:
-    kernel.sched_rt_runtime_us: "950000"
-    kernel.timer_migration: "0"
-    kernel.watchdog: "0"
-  network:
-    interfaces:
-    - deviceSelector: {hardwareAddr: "52:54:00:79:01:01"}
-      addresses: [10.79.0.11/24]
-    - deviceSelector: {hardwareAddr: "52:54:00:79:00:01"}
-      dhcp: true
-  registries:
-    mirrors:
-      10.0.2.2:5000:
-        endpoints: [http://10.0.2.2:5000]
----
-apiVersion: v1alpha1
-kind: KubeNodeConfig
-taints:
-  node-role.kubernetes.io/control-plane:
-    $patch: delete
-YAML
-} > "$d/patch.yaml"
+schematic=$(curl -fsSL --retry 5 -X POST --data-binary @"$d/schematic.yaml" https://factory.talos.dev/schematics | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+echo "$schematic" > "$d/schematic.id"
+iso=/work/downloads/talos-$TALOS-$schematic-metal-amd64.iso
+[ -s "$iso" ] || curl -fL --retry 5 -o "$iso" "https://factory.talos.dev/image/$schematic/$TALOS/metal-amd64.iso"
 talosctl gen config rt-field https://10.79.0.11:6443 --install-disk /dev/vda \
   --talos-version "$TALOS" --kubernetes-version "$K8S" --additional-sans 127.0.0.1 --additional-sans 10.79.0.11 \
-  --config-patch @"$d/patch.yaml" --output "$d/config"
+  --output "$d/config"
+# kuberoot rt's kubelet settings, sysctls and a schedulable single node, the
+# plant link's address by MAC, DHCP on the management link, the stand's
+# registry as a plain-HTTP mirror: edits of the generated documents.
+python3 "$RT_SCRIPTS/talos-config.py" "$d/config/controlplane.yaml" "factory.talos.dev/metal-installer/$schematic:$TALOS"
 talosctl validate --config "$d/config/controlplane.yaml" --mode metal
 qemu-img create -q -f raw "$d/disk.raw" 32G
 cp "$OVMF_VARS" "$d/vars.fd"
 tc() { talosctl --talosconfig "$d/config/talosconfig" -e 127.0.0.1:15000 -n 10.79.0.11 "$@"; }
 log "talos: boot the $TALOS ISO"
-ISO=/work/downloads/talos-$TALOS-metal-amd64.iso vm_start dut "$d"
+ISO=$iso vm_start dut "$d"
 until_ok 600 talosctl apply-config --insecure -e 127.0.0.1:15000 -n 127.0.0.1 --file "$d/config/controlplane.yaml" || { echo 'apply-config failed' >&2; exit 1; }
 until_ok 900 tc version || { echo 'installed Talos does not answer' >&2; exit 1; }
 until_ok 600 tc bootstrap || { echo 'bootstrap refused' >&2; exit 1; }
@@ -112,5 +78,5 @@ g=$RT_GOLDEN/talos
 [ ! -d "$g" ] || mv "$g" "/work/trash/golden-talos-$(date +%s)"
 mkdir -p "$g"
 mv "$d/disk.raw" "$g/disk.raw"
-cp -r "$d/vars.fd" "$d/kubeconfig" "$d/config" "$d/product.json" "$d/cmdline.txt" "$g/"
+cp -r "$d/vars.fd" "$d/kubeconfig" "$d/config" "$d/product.json" "$d/cmdline.txt" "$d/schematic.yaml" "$d/schematic.id" "$g/"
 log "talos: golden image ready at $g"
