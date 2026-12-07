@@ -3,6 +3,7 @@ package distro
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -60,5 +61,33 @@ func TestRTKernelCommandLine(t *testing.T) {
 	}
 	if args["irqaffinity"] != "0-1" {
 		t.Fatalf("irqaffinity=%q, want the node's own CPUs 0-1", args["irqaffinity"])
+	}
+}
+
+// The rt distribution turns timer migration off, which is sound only on a
+// kernel whose timer wheel hands the timers of an idle or tickless CPU to
+// another CPU by itself (Linux 6.9 and later). On older kernels a timer
+// stayed on the CPU that set it, and a busy real-time loop there kept the
+// tick running (OpenShift OCPBUGS-142415).
+func TestRTTimerMigrationNeedsTimerPull(t *testing.T) {
+	p, err := Load("../../distros/rt/profile.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Spec.Sysctls["kernel.timer_migration"] != "0" {
+		return
+	}
+	raw, err := os.ReadFile("../../kernel/VERSION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.SplitN(strings.TrimSpace(string(raw)), ".", 3)
+	if len(parts) < 2 {
+		t.Fatalf("kernel version %q", raw)
+	}
+	major, _ := strconv.Atoi(parts[0])
+	minor, _ := strconv.Atoi(parts[1])
+	if major < 6 || (major == 6 && minor < 9) {
+		t.Fatalf("kernel %s keeps timers on the CPU that set them: timer migration off would leave them on the real-time CPUs", raw)
 	}
 }

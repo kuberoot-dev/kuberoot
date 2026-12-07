@@ -45,7 +45,18 @@ spec:
     # tasks instead: 95% of each CPU, which admission control holds them to
     # (-1 would turn admission off).
     kernel.sched_rt_runtime_us: "950000"
-    # Timer migration and soft lockup checks wake CPUs of real-time work.
+    # Timer migration off keeps a timer on the CPU that set it. Since Linux
+    # 6.9 the setting no longer moves timer-wheel timers: they are always
+    # queued on the CPU that sets them, and when that CPU goes idle or stops
+    # its tick under one task, its timers are handed to a CPU that runs and
+    # expire there, whatever the setting. What it still moves are the
+    # high-resolution timers a task sleeps on, which with migration on go
+    # to a CPU of the node's own and wake the real-time task from there,
+    # across CPUs. OpenShift sets 1 only on its RHEL 9 kernels (5.14), whose
+    # timers stayed for good on the CPU that set them and, run by a ktimers
+    # thread a busy SCHED_FIFO loop starved, kept the tick on
+    # (OCPBUGS-142415); the test in pkg/distro holds this to a kernel of
+    # 6.9 or later. Soft lockup checks wake CPUs of real-time work too.
     kernel.timer_migration: "0"
     kernel.watchdog: "0"
   roles:
