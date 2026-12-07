@@ -86,12 +86,17 @@ func TestArgsAndDefaults(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	for _, s := range []node.LatencyTestSpec{{DurationSeconds: 4000}, {Priority: 120}, {IntervalMicroseconds: 10}, {CPUs: "3-1"}, {CPUs: "x"}} {
+	for _, s := range []node.LatencyTestSpec{{DurationSeconds: MaxDurationSeconds + 1}, {DurationSeconds: -1}, {Priority: 120},
+		{IntervalMicroseconds: 10}, {CPUs: "3-1"}, {CPUs: "x"}, {MaxLatencyMicroseconds: -5}} {
 		if Validate(s) == nil {
 			t.Errorf("%+v passed", s)
 		}
 	}
 	if err := Validate(node.LatencyTestSpec{CPUs: "2-3,5", DurationSeconds: 10}); err != nil {
+		t.Error(err)
+	}
+	// A day under load, as published practice qualifies a node, with a limit.
+	if err := Validate(node.LatencyTestSpec{DurationSeconds: 24 * 3600, MaxLatencyMicroseconds: 20}); err != nil {
 		t.Error(err)
 	}
 	if got, _ := ParseCPUList("2-3,5"); !slices.Equal(got, []int{2, 3, 5}) {
@@ -154,5 +159,30 @@ func TestValidateDeadlineTest(t *testing.T) {
 	}
 	if err := Validate(node.LatencyTestSpec{Policy: "edf"}); err == nil {
 		t.Error("unknown policy was accepted")
+	}
+}
+
+func TestJudge(t *testing.T) {
+	st, err := Parse([]byte(report2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Phase = "Succeeded"
+	// No limit: the results stand as they are.
+	Judge(node.LatencyTestSpec{}, &st)
+	if st.Phase != "Succeeded" || st.OverLimitCPUs != nil {
+		t.Fatalf("without a limit: %s %v", st.Phase, st.OverLimitCPUs)
+	}
+	// CPU 2 woke its thread 12000us late, CPU 3 40us: a limit of 50us fails
+	// the test on CPU 2 only.
+	Judge(node.LatencyTestSpec{MaxLatencyMicroseconds: 50}, &st)
+	if st.Phase != "Failed" || !slices.Equal(st.OverLimitCPUs, []int32{2}) ||
+		!strings.Contains(st.Message, "12000us") || !strings.Contains(st.Message, "CPUs 2") {
+		t.Fatalf("limit 50us: %s %v %q", st.Phase, st.OverLimitCPUs, st.Message)
+	}
+	st.Phase, st.Message = "Succeeded", ""
+	Judge(node.LatencyTestSpec{MaxLatencyMicroseconds: 12000}, &st)
+	if st.Phase != "Succeeded" || st.OverLimitCPUs != nil {
+		t.Fatalf("a wake-up as late as the limit failed the test: %s %v", st.Phase, st.OverLimitCPUs)
 	}
 }

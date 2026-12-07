@@ -245,6 +245,15 @@ metadata: {name: baseline}
 spec: {durationSeconds: 300}
 ```
 
+A test that qualifies a node, before it takes real work or after an upgrade, runs for a day, as rt-tests and OpenShift's latency tests advise (12 to 24 hours under a load like the production one), and says whether the node met a limit: with `maxLatencyMicroseconds` set, a test that saw a later wake-up on any CPU ends `Failed`, keeps its results, and lists those CPUs in `status.overLimitCPUs`. A rollout can wait for the phase. A test runs for at most a week, and tests run one at a time, in the order they were made.
+
+```yaml
+apiVersion: node.kuberoot.dev/v1alpha1
+kind: LatencyTest
+metadata: {name: qualify}
+spec: {durationSeconds: 86400, maxLatencyMicroseconds: 50}
+```
+
 The interrupts of the node's devices go to CPUs 0 and 1 (`irqaffinity`), and so do the queues of multi-queue devices such as NVMe drives and network cards, which the kernel spreads over all CPUs itself and which cannot be moved by hand (`isolcpus=managed_irq`): a queue is served on a CPU of real-time work only when no CPU of the node's own is among those it was made for.
 
 The distribution needs four CPUs or more. The kernel is built for it apart from the other distributions' (`distros/rt/kernel.config`); its CPU layout is part of the kernel's own command line on amd64; an arm64 kernel cannot add arguments to the boot loader's, so there the layout travels next to the kernel (`kernel.args`) and goes into its boot entries.

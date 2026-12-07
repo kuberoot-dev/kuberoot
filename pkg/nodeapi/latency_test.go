@@ -27,9 +27,14 @@ func TestLatencyTestsRunInOrder(t *testing.T) {
 	}
 	l := newLatencyTests(filepath.Join(dir, "tests"))
 	st := latencyStorage{l}
-	for _, n := range []string{"second", "first"} {
+	for _, n := range []string{"second", "first", "strict"} {
+		spec := node.LatencyTestSpec{CPUs: "2", DurationSeconds: 1}
+		if n == "strict" {
+			// The fake measures 9us at most.
+			spec.MaxLatencyMicroseconds = 5
+		}
 		if _, err := st.Create(context.Background(), &node.LatencyTest{ObjectMeta: metav1.ObjectMeta{Name: n},
-			Spec: node.LatencyTestSpec{CPUs: "2", DurationSeconds: 1}}, nil, nil); err != nil {
+			Spec: spec}, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -63,6 +68,18 @@ func TestLatencyTestsRunInOrder(t *testing.T) {
 	}
 	if obj, _ := st.Get(context.Background(), "first", nil); obj.(*node.LatencyTest).Status.Phase != "Failed" {
 		t.Fatalf("an interrupted test: %+v", obj.(*node.LatencyTest).Status)
+	}
+	// A test over its limit fails and keeps its results.
+	for {
+		obj, _ := st.Get(context.Background(), "strict", nil)
+		if p := obj.(*node.LatencyTest).Status.Phase; p == "Failed" || p == "Succeeded" || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	obj, _ = st.Get(context.Background(), "strict", nil)
+	if s := obj.(*node.LatencyTest).Status; s.Phase != "Failed" || s.MaxMicroseconds != 9 || len(s.OverLimitCPUs) != 1 || s.OverLimitCPUs[0] != 2 {
+		t.Fatalf("over its limit: %+v", s)
 	}
 	if _, _, err := st.Delete(context.Background(), "second", nil, nil); err != nil {
 		t.Fatal(err)

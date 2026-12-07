@@ -153,6 +153,8 @@ func (l *latencyTests) runOne(ctx context.Context, name string, r latencyRecord)
 	res.Phase = "Succeeded"
 	if err != nil {
 		res.Phase, res.Message = "Failed", err.Error()
+	} else {
+		rt.Judge(r.Spec, &res)
 	}
 	r.Status = res
 	if err := l.save(name, r); err != nil {
@@ -278,14 +280,18 @@ func (latencyStorage) ConvertToTable(_ context.Context, obj runtime.Object, _ ru
 	}
 	us := func(v int64) string { return fmt.Sprintf("%dus", v) }
 	return table([]metav1.TableColumnDefinition{col("Name", "name"), col("Phase", ""), col("CPUs", ""), col("Duration", ""),
-		col("Max", ""), col("P99", ""), col("P99.99", ""), col("Kernel", ""), col("Message", "")},
+		col("Max", ""), col("Limit", ""), col("P99", ""), col("P99.99", ""), col("Kernel", ""), col("Message", "")},
 		items, func(o runtime.Object) []any {
 			t := o.(*node.LatencyTest)
 			var cpus []string
 			for _, c := range t.Status.CPUs {
 				cpus = append(cpus, fmt.Sprint(c.CPU))
 			}
+			limit := ""
+			if t.Spec.MaxLatencyMicroseconds > 0 {
+				limit = us(t.Spec.MaxLatencyMicroseconds)
+			}
 			return []any{t.Name, t.Status.Phase, strings.Join(cpus, ","), fmt.Sprintf("%ds", t.Spec.DurationSeconds),
-				us(t.Status.MaxMicroseconds), us(t.Status.P99Microseconds), us(t.Status.P9999Microseconds), t.Status.Kernel, t.Status.Message}
+				us(t.Status.MaxMicroseconds), limit, us(t.Status.P99Microseconds), us(t.Status.P9999Microseconds), t.Status.Kernel, t.Status.Message}
 		}), nil
 }
