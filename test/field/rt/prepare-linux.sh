@@ -24,6 +24,8 @@ d=$RT_ROOT/prep/$p
 vm_stop "$d" 2>/dev/null || true
 [ ! -d "$d" ] || mv "$d" "/work/trash/prep-$p-$(date +%s)"
 mkdir -p "$d"
+# A failed step must not leave the VM holding the DUT's ports.
+trap 'vm_stop "$d"' EXIT
 cat > "$d/user-data" <<YAML
 #cloud-config
 hostname: rt-$p

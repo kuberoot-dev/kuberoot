@@ -14,6 +14,7 @@ for p in "${@:-debian ubuntu centos talos kuberoot}"; do
       *) s=prepare-linux.sh; a=("$q") ;;
     esac
     echo "=== $(date -u +%FT%TZ) prepare $q"
+    (source "$S/lib.sh"; vm_stop_all)
     if "$S/$s" "${a[@]}" > "$L/prepare-$q.log" 2>&1; then echo "=== $q: ok"; else echo "=== $q: FAILED (see $L/prepare-$q.log)"; fi
   done
 done

@@ -95,16 +95,30 @@ vm_start() {
   date -u +%FT%TZ > "$d/boot-start.txt"
 }
 
+# vm_stop <dir>: stops the QEMU of a run directory: the pid in its pidfile
+# and any other QEMU whose command line names the directory (a pidfile can
+# be gone while the VM still runs and holds the forwarded ports).
 vm_stop() {
-  local d=$1 p
-  [ -f "$d/pid" ] || return 0
-  p=$(cat "$d/pid")
-  kill "$p" 2>/dev/null || true
-  for _ in $(seq 1 30); do kill -0 "$p" 2>/dev/null || break; sleep 1; done
-  kill -9 "$p" 2>/dev/null || true
+  local d=${1%/} p pids
+  pids=$( { [ -f "$d/pid" ] && cat "$d/pid"; for p in $(pgrep -f '^qemu-system-x86_64 ' || true); do
+            tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q -- "$d/" && echo "$p"; done; } | sort -u)
+  for p in $pids; do kill "$p" 2>/dev/null || true; done
+  for p in $pids; do
+    for _ in $(seq 1 30); do kill -0 "$p" 2>/dev/null || break; sleep 1; done
+    kill -9 "$p" 2>/dev/null || true
+  done
   rm -f "$d/pid"
 }
-vm_stop_all() { local d; for d in "$RT_ROOT"/run/*/ "$RT_ROOT"/prep/*/; do [ -f "$d/pid" ] && vm_stop "$d"; done; return 0; }
+# vm_stop_all: every VM of the stand, whatever directory it runs from.
+vm_stop_all() {
+  local p
+  for p in $(pgrep -f '^qemu-system-x86_64 -name rt-' || true); do kill "$p" 2>/dev/null || true; done
+  for p in $(pgrep -f '^qemu-system-x86_64 -name rt-' || true); do
+    for _ in $(seq 1 30); do kill -0 "$p" 2>/dev/null || break; sleep 1; done
+    kill -9 "$p" 2>/dev/null || true
+  done
+  return 0
+}
 
 # gssh <role> <command...>: SSH into a Linux guest as the field user.
 gssh() {

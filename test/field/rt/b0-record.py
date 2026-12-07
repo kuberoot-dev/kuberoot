@@ -44,10 +44,14 @@ def summary(path):
 ct = summary(out / 'cyclictest.json')
 floor_ct = summary(out / 'floor' / 'cyclictest.json')
 reasons = []
-want = {'nohz_full': '2-3', 'timer_migration': '0', 'watchdog': '0', 'sched_rt_runtime_us': '950000'}
+want = {'nohz_full': '2-3', 'timer_migration': '0', 'sched_rt_runtime_us': '950000'}
 for k, v in want.items():
     if settings.get(k) != v:
         reasons.append(f'{k}={settings.get(k)!r}, want {v!r}')
+# A kernel built without the lockup detector has no kernel.watchdog at all,
+# which is as good as watchdog=0.
+if settings.get('watchdog') not in ('0', 'unreadable'):
+    reasons.append(f"watchdog={settings.get('watchdog')!r}, want '0'")
 cmdline = settings.get('cmdline', '')
 for a in ['irqaffinity=0-1', 'skew_tick=1']:
     if a not in cmdline:

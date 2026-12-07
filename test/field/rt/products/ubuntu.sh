@@ -3,7 +3,9 @@
 # settings and sysctls. Canonical Kubernetes' network (Cilium) and DNS are
 # on, its ingress, gateway, load balancer and local storage off.
 . /tmp/common.sh
-K8S_CHANNEL=${K8S_CHANNEL:-1.37-classic/stable}
+# Canonical Kubernetes has no stable 1.37 channel yet (1.37 is in
+# candidate): the newest stable track is what a user installs.
+K8S_CHANNEL=${K8S_CHANNEL:-1.35-classic/stable}
 case "$1" in
 install)
   apt-get update -qq

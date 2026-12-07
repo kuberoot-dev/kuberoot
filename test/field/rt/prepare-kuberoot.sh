@@ -13,6 +13,8 @@ d=$RT_ROOT/prep/kuberoot
 vm_stop "$d" 2>/dev/null || true
 [ ! -d "$d" ] || mv "$d" "/work/trash/prep-kuberoot-$(date +%s)"
 mkdir -p "$d"
+# A failed step must not leave the VM holding the DUT's ports.
+trap 'vm_stop "$d"' EXIT
 version=$(cat "$img/VERSION")
 mkimage -arch amd64 -version "$version" -artifacts "$img" -trust "$d/trust" -out "$d/media.img" \
   -args "kuberoot.ip=eth1:10.79.0.11/24 kuberoot.registry-mirror=10.0.2.2:5000=http://10.0.2.2:5000"
@@ -28,7 +30,10 @@ kind: Installation
 metadata: {name: install}
 spec: {disk: vdb, reboot: true}
 YAML
-until_ok 900 grep -q 'reboot: Restarting system' "$d/serial.log" || { echo 'installation did not finish' >&2; exit 1; }
+# The kernel boots quietly, so the reboot shows as kinit starting a second
+# time (from the medium again, which is still attached).
+second_boot() { [ "$(grep -a -c '\[kinit\] distribution rt' "$d/serial.log")" -ge 2 ]; }
+until_ok 900 second_boot || { echo 'installation did not finish' >&2; exit 1; }
 vm_stop "$d"
 cp "$d/serial.log" "$d/install-serial.log"
 log "kuberoot: first boot from the installed disk"
