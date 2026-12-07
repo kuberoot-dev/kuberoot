@@ -5,7 +5,8 @@
 # Guaranteed class that ask for whole CPUs, so a control loop in a pod has
 # its CPUs to itself and may run at a real-time priority (SCHED_FIFO with
 # CAP_SYS_NICE). The node API measures the latency the node delivers
-# (latencytests). Needs four CPUs or more.
+# (latencytests) and runs PTP clocks on its network interfaces (ptpclocks).
+# Needs four CPUs or more.
 apiVersion: kuberoot.dev/v1alpha1
 kind: Distribution
 metadata:
@@ -101,6 +102,7 @@ spec:
         - '{{if eq .Store.Kind "etcd"}}--etcd{{end}}'
         - --latency-tests
         - --deadline-pods
+        - --ptp-clocks
       - name: containerd
         args: [/usr/bin/containerd, --config, /etc/containerd/config.toml]
       - name: kine
@@ -288,6 +290,7 @@ spec:
         - --pod-network={{.Net.PodNetwork}}
         - --latency-tests
         - --deadline-pods
+        - --ptp-clocks
       - name: containerd
         args: [/usr/bin/containerd, --config, /etc/containerd/config.toml]
       - name: kubelet

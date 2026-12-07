@@ -745,6 +745,87 @@ type LatencyTestList struct {
 	Items []LatencyTest `json:"items"`
 }
 
+// PTPClock is a PTP ordinary clock on one network interface of the node:
+// ptp4l, run by the node as a process of its own, keeps the interface's
+// hardware clock to the network's grandmaster (or, timestamping in
+// software, the system clock), and phc2sys keeps the system clock to the
+// interface's. Both run on the node's own CPUs, not on those of real-time
+// work.
+// +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
+// +genclient:nonNamespaced
+type PTPClock struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+
+	Spec   PTPClockSpec   `json:"spec,omitempty"`
+	Status PTPClockStatus `json:"status,omitempty"`
+}
+
+type PTPClockSpec struct {
+	// Interface the clock runs on; one clock per interface.
+	Interface string `json:"interface"`
+	// Domain of the PTP network, 0 to 255.
+	Domain int32 `json:"domain,omitempty"`
+	// Transport of PTP messages: UDPv4 (the default), UDPv6 or L2
+	// (Ethernet frames, as telecom profiles use).
+	Transport string `json:"transport,omitempty"`
+	// Timestamping: hardware (the default), by the network card's own
+	// clock, or software, for cards without one such as virtio-net.
+	Timestamping string `json:"timestamping,omitempty"`
+	// DelayMechanism: E2E (the default), P2P or Auto.
+	DelayMechanism string `json:"delayMechanism,omitempty"`
+	// GrandmasterCapable lets the clock become the network's grandmaster,
+	// with Priority1 (128 when 0); by default it only follows one.
+	GrandmasterCapable bool  `json:"grandmasterCapable,omitempty"`
+	Priority1          int32 `json:"priority1,omitempty"`
+	// SystemClock: Sync (the default) keeps the system clock to the
+	// interface's hardware clock (phc2sys); Free leaves it alone. Under
+	// software timestamping ptp4l steers the system clock itself.
+	SystemClock string `json:"systemClock,omitempty"`
+	// Priority runs ptp4l and phc2sys at this SCHED_FIFO priority, 1 to
+	// 99; 0 runs them as normal tasks.
+	Priority int32 `json:"priority,omitempty"`
+	// Options are further options of ptp4l's global section, by name, as
+	// ptp4l(8) lists them: logSyncInterval, tx_timestamp_timeout and so on.
+	Options map[string]string `json:"options,omitempty"`
+}
+
+type PTPClockStatus struct {
+	// Phase: Starting, Running (ptp4l runs and its port does not follow a
+	// grandmaster), Synchronized (its port follows one) or Failed.
+	Phase   string `json:"phase,omitempty"`
+	Message string `json:"message,omitempty"`
+	// PID of ptp4l, and SystemClockPID of phc2sys.
+	PID            int32 `json:"pid,omitempty"`
+	SystemClockPID int32 `json:"systemClockPID,omitempty"`
+	// PHC is the interface's PTP hardware clock, /dev/ptp<N>.
+	PHC string `json:"phc,omitempty"`
+	// PortState of ptp4l's port: LISTENING, UNCALIBRATED, SLAVE, MASTER,
+	// PASSIVE, FAULTY and so on.
+	PortState string `json:"portState,omitempty"`
+	// GrandmasterIdentity is the clock the network follows, and
+	// GrandmasterPresent whether one is seen.
+	GrandmasterIdentity string `json:"grandmasterIdentity,omitempty"`
+	GrandmasterPresent  bool   `json:"grandmasterPresent,omitempty"`
+	StepsRemoved        int32  `json:"stepsRemoved,omitempty"`
+	// OffsetNanoseconds of the clock from its master, and the mean delay
+	// of the path to it, at UpdatedAt.
+	OffsetNanoseconds        int64 `json:"offsetNanoseconds,omitempty"`
+	MeanPathDelayNanoseconds int64 `json:"meanPathDelayNanoseconds,omitempty"`
+	// SystemClockOffsetNanoseconds is phc2sys's last offset of the system
+	// clock from the interface's.
+	SystemClockOffsetNanoseconds int64        `json:"systemClockOffsetNanoseconds,omitempty"`
+	UpdatedAt                    *metav1.Time `json:"updatedAt,omitempty"`
+}
+
+// +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
+type PTPClockList struct {
+	metav1.TypeMeta `json:",inline"`
+	metav1.ListMeta `json:"metadata,omitempty"`
+
+	Items []PTPClock `json:"items"`
+}
+
 // EtcdMember is a member of the cluster store, as a control plane node sees
 // it; deleting one removes the member, as replacing a control plane needs.
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
