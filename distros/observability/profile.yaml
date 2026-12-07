@@ -48,6 +48,10 @@ spec:
         - --admin-kubeconfig={{kube "admin.kubeconfig"}}
         - --proxy-client-cert-file={{pki "node-api-proxy.crt"}}
         - --proxy-client-key-file={{pki "node-api-proxy.key"}}
+        # Other control planes reach this node API with the same proxy
+        # identity; without trusting it they get 401 and the cluster
+        # view lists this node only.
+        - --proxy-trust-ca-file={{pki "ca.crt"}}
         - --routes-kubeconfig={{kube "admin.kubeconfig"}}
         - --pod-cidr={{.Net.Pod}}
         - --pod-network={{.Net.PodNetwork}}

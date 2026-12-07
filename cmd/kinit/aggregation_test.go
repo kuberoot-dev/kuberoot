@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -68,6 +69,31 @@ func TestGenericControlPlaneFromProfile(t *testing.T) {
 		}
 		if got := genericControlPlane(p.Spec.Roles["controlPlane"]); got != d.generic {
 			t.Errorf("%s: generic control plane %v, want %v", d.name, got, d.generic)
+		}
+	}
+}
+
+// A control plane node API reaches the other control planes with its proxy
+// identity, so it must trust that identity too: without it every other
+// control plane answered 401 and the cluster view listed one node only.
+func TestControlPlaneTrustsPeerProxy(t *testing.T) {
+	profiles, err := filepath.Glob("../../distros/*/profile.yaml")
+	if err != nil || len(profiles) == 0 {
+		t.Fatalf("profiles: %v", err)
+	}
+	for _, path := range profiles {
+		p, err := loadProfileFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range p.Spec.Roles["controlPlane"].Services {
+			if s.Name != "kuberoot-node" {
+				continue
+			}
+			args := strings.Join(s.Args, " ")
+			if strings.Contains(args, "--proxy-client-cert-file=") && !strings.Contains(args, "--proxy-trust-ca-file=") {
+				t.Errorf("%s: the control plane node API reaches peers but does not trust their proxy identity", path)
+			}
 		}
 	}
 }
