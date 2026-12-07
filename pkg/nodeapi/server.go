@@ -106,6 +106,10 @@ type Options struct {
 	// tasks (latencytests resource).
 	LatencyTests bool
 
+	// PTPClocks: the node runs PTP clocks on its network interfaces,
+	// ptp4l and phc2sys (ptpclocks resource).
+	PTPClocks bool
+
 	// DeadlinePods runs containers that ask for it under SCHED_DEADLINE, on
 	// CPUs made a scheduling domain of their own; pods are read with
 	// RoutesKubeconfig.
@@ -190,6 +194,11 @@ func Run(ctx context.Context, o Options) error {
 		latency = newLatencyTests("/var/lib/kuberoot/latencytests")
 		storages["latencytests"] = latencyStorage{latency}
 	}
+	var clocks *ptpHost
+	if o.PTPClocks {
+		clocks = newPTPHost()
+		storages["ptpclocks"] = ptpClockStorage{clocks}
+	}
 	logs := &logStorage{kinit: kinit}
 	resources := map[string]rest.Storage{
 		"kubeconfigs": &kubeconfigStorage{files: o.Kubeconfig},
@@ -202,6 +211,9 @@ func Run(ctx context.Context, o Options) error {
 	}
 	if models != nil {
 		resources["modelservers/log"] = modelServerLog{models}
+	}
+	if clocks != nil {
+		resources["ptpclocks/log"] = ptpClockLog{clocks}
 	}
 	if o.AdminKubeconfig != "" {
 		admin := clientFrom(o.AdminKubeconfig)
@@ -223,6 +235,9 @@ func Run(ctx context.Context, o Options) error {
 		}
 		if models != nil {
 			resources["modelservers/log"] = &fleetLog{local: modelServerLog{models}, f: f, resource: "modelservers", sub: "log"}
+		}
+		if clocks != nil {
+			resources["ptpclocks/log"] = &fleetLog{local: ptpClockLog{clocks}, f: f, resource: "ptpclocks", sub: "log"}
 		}
 		tickets, err := newJoinTickets(admin, o)
 		if err != nil {
@@ -265,6 +280,9 @@ func Run(ctx context.Context, o Options) error {
 	}
 	if latency != nil {
 		go latency.run(ctx)
+	}
+	if clocks != nil {
+		go clocks.run(ctx)
 	}
 	if models != nil {
 		go models.run(ctx)

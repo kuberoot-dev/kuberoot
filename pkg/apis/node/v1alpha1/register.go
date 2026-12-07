@@ -39,6 +39,7 @@ func addKnownTypes(scheme *runtime.Scheme) error {
 		&EtcdRotation{}, &EtcdRotationList{},
 		&EtcdCertificate{}, &EtcdCertificateList{},
 		&LatencyTest{}, &LatencyTestList{},
+		&PTPClock{}, &PTPClockList{},
 		&FleetEnrollment{}, &FleetEnrollmentList{},
 	)
 	metav1.AddToGroupVersion(scheme, SchemeGroupVersion)

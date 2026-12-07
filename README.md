@@ -245,6 +245,22 @@ spec: {durationSeconds: 300}
 
 The interrupts of the node's devices go to CPUs 0 and 1 (`irqaffinity`), and so do the queues of multi-queue devices such as NVMe drives and network cards, which the kernel spreads over all CPUs itself and which cannot be moved by hand (`isolcpus=managed_irq`): a queue is served on a CPU of real-time work only when no CPU of the node's own is among those it was made for.
 
+A controller that acts on a shared timeline, such as the motion of axes on several machines or samples taken at the same instant across a substation, needs its clock to agree with the others to the microsecond, which is what PTP (IEEE 1588) gives. The node API's `ptpclocks` run a PTP clock on a network interface: ptp4l keeps the network card's own hardware clock to the network's grandmaster, and phc2sys keeps the system clock to the card's. Both are processes of the node, not pods, and run on CPUs 0 and 1, so a loop spinning on the real-time CPUs does not take their time; `priority` runs them at a real-time priority among the node's own work. A clock only follows a grandmaster unless `grandmasterCapable` is set, and further ptp4l options go in `options`:
+
+```yaml
+apiVersion: node.kuberoot.dev/v1alpha1
+kind: PTPClock
+metadata: {name: plant}
+spec:
+  interface: enp1s0
+  domain: 24
+  transport: L2
+  priority: 10
+  options: {logSyncInterval: "-3"}
+```
+
+The clock's status is what ptp4l reports through its management socket: the port's state (`Synchronized` once it follows a grandmaster), the grandmaster's identity, the offset from it and the mean path delay, and phc2sys's last offset of the system clock; the subresource `ptpclocks/log` is ptp4l's output, as `modelservers/log` is a model server's. Hardware timestamping needs a card with a PTP hardware clock, and the rt kernel carries the drivers of the common ones: Intel I210/I350 (igb), I225/I226 (igc), 82599 and X5xx (ixgbe), X710 (i40e), E810 (ice, with its DDP package built into the kernel, without which the card has no hardware clock), the e1000e family, and NVIDIA ConnectX-4 and later (mlx5). A virtual machine's virtio-net card has no hardware clock: there `timestamping: software` makes ptp4l timestamp in the kernel and steer the system clock itself.
+
 The distribution needs four CPUs or more. The kernel is built for it apart from the other distributions' (`distros/rt/kernel.config`); its CPU layout is part of the kernel's own command line on amd64; an arm64 kernel cannot add arguments to the boot loader's, so there the layout travels next to the kernel (`kernel.args`) and goes into its boot entries.
 
 ## The iot distribution
@@ -543,6 +559,7 @@ On the edge distribution the kubelet evicts pods for disk pressure only when les
 | `volumes`, `machines` | virtual machines' disks and machines (hypervisor) |
 | `modelservers` | the language models the node serves (ai) |
 | `latencytests` | the real-time latency the node delivers (rt) |
+| `ptpclocks` | PTP clocks on the node's network interfaces: ptp4l and phc2sys, and how closely they follow the grandmaster (rt) |
 | `fleetenrollments` | makes the node a node of a fleet: it calls the center and keeps the connection open |
 
 ## Installing and upgrading

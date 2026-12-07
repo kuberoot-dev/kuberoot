@@ -92,6 +92,10 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.OSConfigList":          schema_pkg_apis_node_v1alpha1_OSConfigList(ref),
 		"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.OSConfigSpec":          schema_pkg_apis_node_v1alpha1_OSConfigSpec(ref),
 		"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.OSConfigStatus":        schema_pkg_apis_node_v1alpha1_OSConfigStatus(ref),
+		"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.PTPClock":              schema_pkg_apis_node_v1alpha1_PTPClock(ref),
+		"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.PTPClockList":          schema_pkg_apis_node_v1alpha1_PTPClockList(ref),
+		"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.PTPClockSpec":          schema_pkg_apis_node_v1alpha1_PTPClockSpec(ref),
+		"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.PTPClockStatus":        schema_pkg_apis_node_v1alpha1_PTPClockStatus(ref),
 		"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.StateBackup":           schema_pkg_apis_node_v1alpha1_StateBackup(ref),
 		"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.StateBackupList":       schema_pkg_apis_node_v1alpha1_StateBackupList(ref),
 		"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.StateBackupStatus":     schema_pkg_apis_node_v1alpha1_StateBackupStatus(ref),
@@ -3204,6 +3208,289 @@ func schema_pkg_apis_node_v1alpha1_OSConfigStatus(ref common.ReferenceCallback) 
 		},
 		Dependencies: []string{
 			"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.NodeGPU", "github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.StateStorage", v1.Time{}.OpenAPIModelName()},
+	}
+}
+
+func schema_pkg_apis_node_v1alpha1_PTPClock(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "PTPClock is a PTP ordinary clock on one network interface of the node: ptp4l, run by the node as a process of its own, keeps the interface's hardware clock to the network's grandmaster (or, timestamping in software, the system clock), and phc2sys keeps the system clock to the interface's. Both run on the node's own CPUs, not on those of real-time work.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"kind": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"apiVersion": {
+						SchemaProps: spec.SchemaProps{
+							Description: "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"metadata": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref(v1.ObjectMeta{}.OpenAPIModelName()),
+						},
+					},
+					"spec": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref("github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.PTPClockSpec"),
+						},
+					},
+					"status": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref("github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.PTPClockStatus"),
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.PTPClockSpec", "github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.PTPClockStatus", v1.ObjectMeta{}.OpenAPIModelName()},
+	}
+}
+
+func schema_pkg_apis_node_v1alpha1_PTPClockList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Type: []string{"object"},
+				Properties: map[string]spec.Schema{
+					"kind": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"apiVersion": {
+						SchemaProps: spec.SchemaProps{
+							Description: "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"metadata": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref(v1.ListMeta{}.OpenAPIModelName()),
+						},
+					},
+					"items": {
+						SchemaProps: spec.SchemaProps{
+							Type: []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref("github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.PTPClock"),
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"items"},
+			},
+		},
+		Dependencies: []string{
+			"github.com/kuberoot-dev/kuberoot/pkg/apis/node/v1alpha1.PTPClock", v1.ListMeta{}.OpenAPIModelName()},
+	}
+}
+
+func schema_pkg_apis_node_v1alpha1_PTPClockSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Type: []string{"object"},
+				Properties: map[string]spec.Schema{
+					"interface": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Interface the clock runs on; one clock per interface.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"domain": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Domain of the PTP network, 0 to 255.",
+							Type:        []string{"integer"},
+							Format:      "int32",
+						},
+					},
+					"transport": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Transport of PTP messages: UDPv4 (the default), UDPv6 or L2 (Ethernet frames, as telecom profiles use).",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"timestamping": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Timestamping: hardware (the default), by the network card's own clock, or software, for cards without one such as virtio-net.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"delayMechanism": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DelayMechanism: E2E (the default), P2P or Auto.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"grandmasterCapable": {
+						SchemaProps: spec.SchemaProps{
+							Description: "GrandmasterCapable lets the clock become the network's grandmaster, with Priority1 (128 when 0); by default it only follows one.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"priority1": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"integer"},
+							Format: "int32",
+						},
+					},
+					"systemClock": {
+						SchemaProps: spec.SchemaProps{
+							Description: "SystemClock: Sync (the default) keeps the system clock to the interface's hardware clock (phc2sys); Free leaves it alone. Under software timestamping ptp4l steers the system clock itself.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"priority": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Priority runs ptp4l and phc2sys at this SCHED_FIFO priority, 1 to 99; 0 runs them as normal tasks.",
+							Type:        []string{"integer"},
+							Format:      "int32",
+						},
+					},
+					"options": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Options are further options of ptp4l's global section, by name, as ptp4l(8) lists them: logSyncInterval, tx_timestamp_timeout and so on.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"string"},
+										Format: "",
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"interface"},
+			},
+		},
+	}
+}
+
+func schema_pkg_apis_node_v1alpha1_PTPClockStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Type: []string{"object"},
+				Properties: map[string]spec.Schema{
+					"phase": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Phase: Starting, Running (ptp4l runs and its port does not follow a grandmaster), Synchronized (its port follows one) or Failed.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"message": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"string"},
+							Format: "",
+						},
+					},
+					"pid": {
+						SchemaProps: spec.SchemaProps{
+							Description: "PID of ptp4l, and SystemClockPID of phc2sys.",
+							Type:        []string{"integer"},
+							Format:      "int32",
+						},
+					},
+					"systemClockPID": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"integer"},
+							Format: "int32",
+						},
+					},
+					"phc": {
+						SchemaProps: spec.SchemaProps{
+							Description: "PHC is the interface's PTP hardware clock, /dev/ptp<N>.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"portState": {
+						SchemaProps: spec.SchemaProps{
+							Description: "PortState of ptp4l's port: LISTENING, UNCALIBRATED, SLAVE, MASTER, PASSIVE, FAULTY and so on.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"grandmasterIdentity": {
+						SchemaProps: spec.SchemaProps{
+							Description: "GrandmasterIdentity is the clock the network follows, and GrandmasterPresent whether one is seen.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"grandmasterPresent": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"boolean"},
+							Format: "",
+						},
+					},
+					"stepsRemoved": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"integer"},
+							Format: "int32",
+						},
+					},
+					"offsetNanoseconds": {
+						SchemaProps: spec.SchemaProps{
+							Description: "OffsetNanoseconds of the clock from its master, and the mean delay of the path to it, at UpdatedAt.",
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"meanPathDelayNanoseconds": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"integer"},
+							Format: "int64",
+						},
+					},
+					"systemClockOffsetNanoseconds": {
+						SchemaProps: spec.SchemaProps{
+							Description: "SystemClockOffsetNanoseconds is phc2sys's last offset of the system clock from the interface's.",
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"updatedAt": {
+						SchemaProps: spec.SchemaProps{
+							Ref: ref(v1.Time{}.OpenAPIModelName()),
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			v1.Time{}.OpenAPIModelName()},
 	}
 }
 

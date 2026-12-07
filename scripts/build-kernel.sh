@@ -45,6 +45,23 @@ frags="$ROOT/kernel/base.config"
 for f in "$ARCH.config" "$@"; do [ -f "$ROOT/kernel/$f" ] && frags="$frags $ROOT/kernel/$f"; done
 [ -z "$KFLAVOUR" ] || frags="$frags $ROOT/distros/$KFLAVOUR/kernel.config"
 KCONFIG_CONFIG="$O/.config" scripts/kconfig/merge_config.sh -m -O "$O" "$O/.config" $frags >/dev/null
+# Firmware the flavour's drivers load when they probe, before a root
+# filesystem is there (distros/<name>/kernel.firmware): fetched, checked
+# against its hash and built into the kernel.
+firmware=""
+if [ -n "$KFLAVOUR" ] && [ -f "$ROOT/distros/$KFLAVOUR/kernel.firmware" ]; then
+  fwdir="$WORK/firmware-$KFLAVOUR"
+  while read -r path sum url; do
+    case "$path" in '' | '#'*) continue ;; esac
+    if ! echo "$sum  $fwdir/$path" | sha256sum -c - >/dev/null 2>&1; then
+      mkdir -p "$(dirname "$fwdir/$path")"
+      curl -fsSL -o "$fwdir/$path" "$url"
+      echo "$sum  $fwdir/$path" | sha256sum -c - >/dev/null || { echo "$path does not match its hash" >&2; exit 1; }
+    fi
+    firmware="$firmware $path"
+  done < "$ROOT/distros/$KFLAVOUR/kernel.firmware"
+  scripts/config --file "$O/.config" --set-str EXTRA_FIRMWARE "${firmware# }" --set-str EXTRA_FIRMWARE_DIR "$fwdir"
+fi
 make -s ARCH=$KARCH O="$O" olddefconfig
 # Modules are on only for out-of-tree drivers: everything defconfig would
 # build as a module is built in, as it was with modules off.
@@ -64,12 +81,19 @@ case "$ARCH" in
   arm64) required="CONFIG_DEBUG_INFO_BTF $hyperv CONFIG_FB_HYPERV" ;;
   riscv64) required="CONFIG_VIRTIO_MMIO CONFIG_VIRTIO_PCI CONFIG_VIRTIO_BLK CONFIG_VIRTIO_NET CONFIG_VIRTIO_CONSOLE CONFIG_HW_RANDOM_VIRTIO CONFIG_RTC_DRV_GOLDFISH CONFIG_RTC_DRV_EFI CONFIG_EFI_STUB CONFIG_ACPI" ;;
 esac
+# The rt flavour's PTP clocks: the clock framework and the drivers of the
+# network cards that timestamp in hardware.
+[ "$KFLAVOUR" != rt ] || required="$required CONFIG_PTP_1588_CLOCK CONFIG_PPS CONFIG_PTP_1588_CLOCK_KVM CONFIG_E1000E CONFIG_IGB CONFIG_IGC CONFIG_IXGBE CONFIG_I40E CONFIG_ICE CONFIG_MLX5_CORE_EN"
 for opt in CONFIG_BLK_DEV_DM CONFIG_SWAP CONFIG_ZSMALLOC CONFIG_ZRAM CONFIG_ZRAM_BACKEND_LZ4 $required; do
   grep -qx "$opt=y" "$O/.config" || {
     echo "$opt was asked for in the fragments and is not in the resulting config: a dependency of it is unmet" >&2
     exit 1
   }
 done
+[ -z "$firmware" ] || grep -qx "CONFIG_EXTRA_FIRMWARE=\"${firmware# }\"" "$O/.config" || {
+  echo "the firmware to build in did not stay in the config: is FW_LOADER off?" >&2
+  exit 1
+}
 
 make -s ARCH=$KARCH O="$O" -j"${JOBS:-$(nproc)}" "$(basename $IMAGE)" modules
 grep -q "=m$" "$O/.config" && { echo "modules left in the kernel config:" >&2; grep "=m$" "$O/.config" >&2; exit 1; }
