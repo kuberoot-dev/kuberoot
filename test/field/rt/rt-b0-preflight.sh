@@ -34,7 +34,15 @@ log "$p: noise floor (${SECS}s osnoise + ${SECS}s cyclictest on the null VM)"
 noise_probe "$SECS" "$out/floor" || echo "noise probe failed" > "$out/floor/error"
 
 log "$p: boot the DUT"
-dut_up "$p"
+if ! dut_up "$p"; then
+  # A node whose cluster does not come back after a reboot is a result in
+  # itself; the settings are then read after the repair the product needs.
+  echo "$p: cluster not up after boot" > "$out/boot-failure.txt"
+  dut_repair "$p" "$out" || { cp "$RUN/serial.log" "$out/serial.log" 2>/dev/null || true
+    python3 "$RT_SCRIPTS/b0-record.py" "$p" "$out" "$round" "$order" | tee "$out/record.json"; result "$(cat "$out/record.json")"; exit 1; }
+  kc get ns rt-field >/dev/null 2>&1 || kc create ns rt-field >/dev/null
+  kc label ns rt-field --overwrite pod-security.kubernetes.io/enforce=privileged >/dev/null
+fi
 kc get nodes -o wide > "$out/nodes.txt"
 kc describe nodes > "$out/node-describe.txt"
 node=$(kc get nodes -o jsonpath='{.items[0].metadata.name}')

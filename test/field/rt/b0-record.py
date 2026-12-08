@@ -86,6 +86,11 @@ elif 'PREEMPT_RT' not in version:
     reasons.append('kernel is not PREEMPT_RT')
 if not rtcheck.get('fifo80'):
     reasons.append(f"SCHED_FIFO refused in a Guaranteed pod: {rtcheck.get('fifo_error') or 'no rtcheck output'}")
+if (out / 'boot-failure.txt').exists():
+    detail = (out / 'kubelet-failure.txt').read_text().strip().splitlines()[-1:] if (out / 'kubelet-failure.txt').exists() else []
+    reasons.append('cluster did not come up after a reboot of the cloned node'
+                   + (f" ({detail[0][-200:]})" if detail else '')
+                   + ('; came up after removing the kubelet state files by hand over SSH' if (out / 'manual-repair.txt').exists() else '; no repair possible'))
 if not ct or not ct.get('all'):
     reasons.append('cyclictest produced no result')
 
@@ -111,6 +116,7 @@ record = {
                    'floor_osnoise': (out / 'floor' / 'osnoise.txt').read_text()[-2000:] if (out / 'floor' / 'osnoise.txt').exists() else None},
     'device_irqs_on_rt_cpus': device_irqs_on_rt,
     'quota_throttled': (cpustat.get('nr_throttled') or 0) > 0,
+    'manual_repair': (out / 'manual-repair.txt').read_text().strip() if (out / 'manual-repair.txt').exists() else None,
     'boot_to_ready_seconds': int((out / 'boot-to-ready-seconds').read_text()) if (out / 'boot-to-ready-seconds').exists() else None,
     'pass': not reasons, 'reason': '; '.join(reasons) or None,
     'artifacts': str(out),

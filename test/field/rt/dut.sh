@@ -11,7 +11,7 @@ dut_up() { # dut_up <product>
   echo "$p" > "$RUN/product"
   vm_start dut "$RUN"
   local t0=$SECONDS
-  until_ok 900 kc get --raw /readyz || { echo "$p: API not ready in 900s" >&2; return 1; }
+  until_ok ${DUT_READY_TIMEOUT:-600} kc get --raw /readyz || { echo "$p: API not ready" >&2; return 1; }
   has_node() { kc get nodes -o name | grep -q .; }
   until_ok 600 has_node
   # The API can answer /readyz and still refuse a list for a while after a
@@ -66,4 +66,26 @@ pod_wait_done() { # pod_wait_done <name> <seconds>
     sleep 5
   done
   echo timeout; return 1
+}
+
+# dut_repair <product> <evidence dir>: when a cloned node's cluster does not
+# come up, record why (the kubelet's journal) and do what the kubelet asks
+# for in that case, by hand over SSH: remove its CPU and memory manager
+# state files and restart it. kuberoot and Talos have no shell, so nothing
+# is done there. Returns 0 when the node came up after the repair.
+dut_repair() {
+  local p=$1 out=$2 unit=kubelet
+  case "$p" in
+    kuberoot|talos) return 1 ;;
+    debian) unit=k3s ;;
+    ubuntu) unit=snap.k8s.kubelet ;;
+  esac
+  gssh dut "sudo journalctl -u $unit -b --no-pager | grep -E 'Failed|failed|error' | tail -20" > "$out/kubelet-failure.txt" 2>&1 || true
+  gssh dut "sudo ls -l /var/lib/kubelet/; sudo cat /var/lib/kubelet/memory_manager_state; echo; grep MemTotal /proc/meminfo" > "$out/kubelet-state-before-repair.txt" 2>&1 || true
+  gssh dut "sudo rm -f /var/lib/kubelet/memory_manager_state /var/lib/kubelet/cpu_manager_state && sudo systemctl restart $unit" || return 1
+  echo "removed /var/lib/kubelet/{memory,cpu}_manager_state and restarted $unit over SSH" > "$out/manual-repair.txt"
+  local t0=$SECONDS
+  until_ok 600 kc get --raw /readyz || return 1
+  until_ok 600 kc wait --for=condition=Ready nodes --all --timeout=30s || return 1
+  echo $((SECONDS - t0)) > "$out/repair-to-ready-seconds"
 }
