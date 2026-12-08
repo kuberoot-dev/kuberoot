@@ -36,6 +36,9 @@ dut_up() { # dut_up <product>
   # Privileged pods (the inspector) need the namespace's consent where
   # Pod Security admission enforces a default (Talos).
   kc label ns rt-field --overwrite pod-security.kubernetes.io/enforce=privileged >/dev/null
+  # A namespace made seconds after the controllers start has no service
+  # account yet, and pods in it are refused until it does.
+  until_ok 180 kc -n rt-field get serviceaccount default
 }
 dut_down() { vm_stop "$RUN"; }
 # fresh: the node's kubelet of this boot answers (a heartbeat after the boot
