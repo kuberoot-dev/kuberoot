@@ -79,5 +79,13 @@ YAML
   wait_ready kubectl
   prepull kubectl
   kubeconfig_out /etc/kubernetes/admin.conf
+  # Packages installed after kernel-rt (the Kubernetes tools pull in a
+  # newer stock kernel) make that kernel the default: boot kernel-rt again.
+  echo 'DEFAULTKERNEL=kernel-rt' > /etc/sysconfig/kernel
+  rt=$(ls /boot/vmlinuz-*+rt | sort -V | tail -1)
+  grubby --set-default "$rt"
+  grubby --update-kernel=ALL --args="$RT_KARGS"
+  grubby --default-kernel | grep -q '+rt' || { echo "default kernel is not kernel-rt: $(grubby --default-kernel)" >&2; exit 1; }
+  rpm -qa 'kernel*' | sort
   product_json centos kubeadm "$v" ;;
 esac
