@@ -13,6 +13,8 @@ out=$RT_RESULTS/P1-check/$p-${rate}hz-$stamp
 mkdir -p "$out"
 exec > >(tee -a "$out/run.log") 2>&1
 vm_stop_all
+# Whatever happens below, the DUT does not outlive the run.
+trap 'vm_stop_all' EXIT
 log "$p: boot the DUT"
 dut_up "$p"
 log "$p: controller pod"

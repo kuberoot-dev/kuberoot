@@ -38,8 +38,9 @@ repository (test-suites/rt.md, research/rt-scenarios.md).
 ## Products
 
 Each product gets kuberoot rt's kernel arguments (`nohz_full=2-3
-rcu_nocbs=2-3 irqaffinity=0-1 skew_tick=1`, no `isolcpus=`), its kubelet
-settings (static CPU manager with `full-pcpus-only`, `reservedSystemCPUs:
+rcu_nocbs=2-3 isolcpus=managed_irq,2-3 irqaffinity=0-1 skew_tick=1`, no
+`isolcpus=domain`), its kubelet settings (static CPU manager with
+`full-pcpus-only` and `strict-cpu-reservation`, `reservedSystemCPUs:
 0-1`, Static memory manager with 1124Mi reserved, `single-numa-node`
 topology manager) and its sysctls (`sched_rt_runtime_us=950000`,
 `timer_migration=0`, `watchdog=0`). Package timers and automatic updates are

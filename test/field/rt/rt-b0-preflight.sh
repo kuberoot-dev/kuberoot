@@ -8,8 +8,11 @@
 #      clocksource, CONFIG_RT_GROUP_SCHED, CPU and memory manager state, and
 #      the kubelet's own configuration (/configz);
 #   4. whether a Guaranteed pod with CAP_SYS_NICE may run SCHED_FIFO;
-#   5. cyclictest for 5 minutes from a Guaranteed pod on 2 whole CPUs,
+#   5. cyclictest for 5 minutes from a Guaranteed pod on one whole CPU,
 #      with kuberoot's LatencyTest arguments, on the idle node.
+# One whole CPU, not two: with CPUs 0-1 reserved a 4-CPU node has 2 CPUs
+# allocatable, and the cluster's own pods (CoreDNS, metrics-server...)
+# request part of them, so no product can admit a pod of 2 whole CPUs.
 # One line per product goes to results/rt.jsonl; the evidence stays in
 # results/RT-B0/<product>-<time>/.
 # Usage: rt-b0-preflight.sh <product> [round] [order]
@@ -24,6 +27,8 @@ out=$RT_RESULTS/RT-B0/$p-$stamp
 mkdir -p "$out"
 exec > >(tee -a "$out/run.log") 2>&1
 vm_stop_all
+# Whatever happens below, the DUT does not outlive the run.
+trap 'vm_stop_all' EXIT
 
 log "$p: noise floor (${SECS}s osnoise + ${SECS}s cyclictest on the null VM)"
 noise_probe "$SECS" "$out/floor" || echo "noise probe failed" > "$out/floor/error"
@@ -31,6 +36,7 @@ noise_probe "$SECS" "$out/floor" || echo "noise probe failed" > "$out/floor/erro
 log "$p: boot the DUT"
 dut_up "$p"
 kc get nodes -o wide > "$out/nodes.txt"
+kc describe nodes > "$out/node-describe.txt"
 node=$(kc get nodes -o jsonpath='{.items[0].metadata.name}')
 kc get --raw "/api/v1/nodes/$node/proxy/configz" > "$out/configz.json"
 kc version -o json > "$out/version.json" || true
@@ -63,23 +69,26 @@ spec:
 YAML
 pod_wait_done inspect 300 > "$out/inspect.phase"
 kc -n rt-field logs inspect > "$out/settings.tsv" || true
+[ "$p" != kuberoot ] || cp /work/images/kuberoot-rt/kernel.config "$out/kernel.config"
 kc -n rt-field delete pod inspect --wait=false >/dev/null
 
 log "$p: SCHED_FIFO in a Guaranteed pod"
-probe_pod rtcheck 2 /usr/bin/rtcheck
+probe_pod rtcheck 1 /usr/bin/rtcheck
 pod_wait_done rtcheck 300 > "$out/rtcheck.phase"
 kc -n rt-field logs rtcheck > "$out/rtcheck.json" || true
 kc -n rt-field get pod rtcheck -o json > "$out/rtcheck-pod.json"
 kc -n rt-field delete pod rtcheck --wait=true >/dev/null
 
 log "$p: cyclictest ${SECS}s on the pod's CPUs, idle node"
-probe_pod cyclictest 2 /bin/sh -c "c=\$(awk '/Cpus_allowed_list/{print \$2}' /proc/self/status); echo cpus=\$c >&2; cyclictest --mlockall --policy=fifo --priority=95 --interval=1000 --threads -a \$c --mainaffinity=\$c --duration=${SECS}s --histogram=10000 --quiet --json=/tmp/ct.json >&2 && cat /tmp/ct.json"
+probe_pod cyclictest 1 /bin/sh -c "c=\$(awk '/Cpus_allowed_list/{print \$2}' /proc/self/status); echo cpus=\$c >&2; cyclictest --mlockall --policy=fifo --priority=95 --interval=1000 --threads -a \$c --mainaffinity=\$c --duration=${SECS}s --histogram=10000 --quiet --json=/tmp/ct.json >/dev/null 2>/tmp/ct.err; echo rc=\$? >&2; cat /tmp/ct.err >&2; echo '#JSON'; cat /tmp/ct.json"
 before=$(pod_cpustat)
 pod_wait_done cyclictest $((SECS + 600)) > "$out/cyclictest.phase"
 after=$(pod_cpustat)
 cpustat_delta "$before" "$after" > "$out/cyclictest-cpustat-delta.json"
-kc -n rt-field logs cyclictest > "$out/cyclictest.json" 2>/dev/null || true
-kc -n rt-field logs cyclictest 2>&1 >/dev/null | head -5 > "$out/cyclictest.err" || true
+# The pod's log holds cyclictest's messages, then a #JSON line and the JSON.
+kc -n rt-field logs cyclictest > "$out/cyclictest.log" 2>&1 || true
+sed -n '/^#JSON$/,$p' "$out/cyclictest.log" | tail -n +2 > "$out/cyclictest.json"
+sed '/^#JSON$/,$d' "$out/cyclictest.log" > "$out/cyclictest.err"
 kc -n rt-field delete pod cyclictest --wait=true >/dev/null
 kc get events -A --sort-by=.lastTimestamp > "$out/events.txt" || true
 

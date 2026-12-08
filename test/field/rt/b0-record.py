@@ -21,11 +21,23 @@ def load(name, default=None):
         return default
 
 
-settings = {}
+settings, irqs_on_rt = {}, []
 for line in (out / 'settings.tsv').read_text().splitlines() if (out / 'settings.tsv').exists() else []:
     if '\t' in line:
         k, v = line.split('\t', 1)
-        settings[k] = v
+        if k == 'irq_on_rt_cpus':
+            irqs_on_rt.append(' '.join(v.split()))
+        else:
+            settings[k] = v
+# A kernel that does not publish its configuration (kuberoot): the build's
+# kernel.config, copied next to the evidence.
+if settings.get('kernel_config') == 'unavailable' and (out / 'kernel.config').exists():
+    cfg = (out / 'kernel.config').read_text().splitlines()
+    for o in ['CONFIG_PREEMPT_RT', 'CONFIG_PREEMPT_DYNAMIC', 'CONFIG_RT_GROUP_SCHED', 'CONFIG_NO_HZ_FULL', 'CONFIG_HZ', 'CONFIG_RCU_NOCB_CPU']:
+        settings[o] = next((l for l in cfg if l.startswith(o + '=') or l == f'# {o} is not set'), None)
+    settings['kernel_config'] = 'from the build'
+# Device interrupts (numbered IRQs) that fired on CPU 2 or 3.
+device_irqs_on_rt = [l for l in irqs_on_rt if l.split()[0].isdigit()]
 configz = (load('configz.json', {}) or {}).get('kubeletconfig', {})
 rtcheck = load('rtcheck.json', {}) or {}
 product = load('product.json', {}) or {}
@@ -53,7 +65,7 @@ for k, v in want.items():
 if settings.get('watchdog') not in ('0', 'unreadable'):
     reasons.append(f"watchdog={settings.get('watchdog')!r}, want '0'")
 cmdline = settings.get('cmdline', '')
-for a in ['irqaffinity=0-1', 'skew_tick=1']:
+for a in ['irqaffinity=0-1', 'skew_tick=1', 'managed_irq']:
     if a not in cmdline:
         reasons.append(f'{a} not on the command line')
 if 'rcu_nocbs=2-' not in cmdline:
@@ -63,8 +75,9 @@ kubelet_want = {'cpuManagerPolicy': 'static', 'reservedSystemCPUs': '0-1', 'memo
 for k, v in kubelet_want.items():
     if configz.get(k) != v:
         reasons.append(f'kubelet {k}={configz.get(k)!r}, want {v!r}')
-if (configz.get('cpuManagerPolicyOptions') or {}).get('full-pcpus-only') != 'true':
-    reasons.append('kubelet full-pcpus-only not set')
+for o in ('full-pcpus-only', 'strict-cpu-reservation'):
+    if (configz.get('cpuManagerPolicyOptions') or {}).get(o) != 'true':
+        reasons.append(f'kubelet {o} not set')
 version = settings.get('version', '')
 if p == 'talos':
     if 'preempt=full' not in cmdline:
@@ -85,7 +98,7 @@ record = {
     'vcpu': 4, 'ram_mib': 6144, 'load': 'none', 'fault': 'none',
     'settings': {k: settings.get(k) for k in ['cmdline', 'nohz_full', 'isolated', 'clocksource', 'sched_rt_runtime_us',
                                                'timer_migration', 'watchdog', 'CONFIG_RT_GROUP_SCHED', 'CONFIG_PREEMPT_RT',
-                                               'CONFIG_PREEMPT_DYNAMIC', 'CONFIG_HZ', 'irq_affinity', 'irq_effective',
+                                               'CONFIG_PREEMPT_DYNAMIC', 'CONFIG_HZ', 'CONFIG_NO_HZ_FULL', 'kernel_config', 'irq_affinity', 'irq_effective',
                                                'device_irqs_cpu2_3', 'cpu_manager_state']},
     'kubelet': {k: configz.get(k) for k in ['cpuManagerPolicy', 'cpuManagerPolicyOptions', 'reservedSystemCPUs',
                                             'memoryManagerPolicy', 'topologyManagerPolicy', 'cpuCFSQuota']},
@@ -96,6 +109,7 @@ record = {
     'host_noise': {'pod_cpu_stat_delta': cpustat, 'floor_pod_cpu_stat_delta': floor_cpustat,
                    'floor_cyclictest': floor_ct,
                    'floor_osnoise': (out / 'floor' / 'osnoise.txt').read_text()[-2000:] if (out / 'floor' / 'osnoise.txt').exists() else None},
+    'device_irqs_on_rt_cpus': device_irqs_on_rt,
     'quota_throttled': (cpustat.get('nr_throttled') or 0) > 0,
     'boot_to_ready_seconds': int((out / 'boot-to-ready-seconds').read_text()) if (out / 'boot-to-ready-seconds').exists() else None,
     'pass': not reasons, 'reason': '; '.join(reasons) or None,

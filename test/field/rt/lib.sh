@@ -22,7 +22,7 @@ OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
 # Kernel arguments that kuberoot rt builds into its kernel (CONFIG_CMDLINE,
 # with N = the last CPU of a 4-CPU node); the other products get them on
 # their boot loader's command line.
-RT_KARGS="nohz_full=2-3 rcu_nocbs=2-3 irqaffinity=0-1 skew_tick=1"
+RT_KARGS="nohz_full=2-3 rcu_nocbs=2-3 isolcpus=managed_irq,2-3 irqaffinity=0-1 skew_tick=1"
 # Management ports forwarded on the pod's loopback, per VM role.
 declare -A SSH_PORT=([dut]=2222 [plant]=2223 [null]=2224)
 

@@ -21,7 +21,7 @@ trap 'vm_stop "$d"' EXIT
 # carry the arguments in their UKI command line.
 cat > "$d/schematic.yaml" <<'YAML'
 customization:
-  extraKernelArgs: [preempt=full, nohz_full=2-3, rcu_nocbs=2-3, irqaffinity=0-1, skew_tick=1]
+  extraKernelArgs: [preempt=full, nohz_full=2-3, rcu_nocbs=2-3, "isolcpus=managed_irq,2-3", irqaffinity=0-1, skew_tick=1]
 YAML
 schematic=$(curl -fsSL --retry 5 -X POST --data-binary @"$d/schematic.yaml" https://factory.talos.dev/schematics | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 echo "$schematic" > "$d/schematic.id"
@@ -42,16 +42,19 @@ log "talos: boot the $TALOS ISO"
 ISO=$iso vm_start dut "$d"
 # In maintenance mode talosctl dials the node itself: host:port here.
 until_ok 600 talosctl apply-config --insecure -n 127.0.0.1:15000 --file "$d/config/controlplane.yaml" || { echo 'apply-config failed' >&2; exit 1; }
+# The installer reboots; the ISO is still attached, so wait until the
+# configured system answers, then boot from the disk alone (as every run
+# will) and bootstrap etcd there: a bootstrap before that reboot is lost.
+until_ok 900 tc version || { echo 'installed Talos does not answer' >&2; exit 1; }
+tc shutdown --wait=false || true
+for _ in $(seq 1 60); do kill -0 "$(cat "$d/pid" 2>/dev/null)" 2>/dev/null || break; sleep 2; done
+vm_stop "$d"
+log "talos: boot from the installed disk"
+vm_start dut "$d"
 until_ok 900 tc version || { echo 'installed Talos does not answer' >&2; exit 1; }
 until_ok 600 tc bootstrap || { echo 'bootstrap refused' >&2; exit 1; }
 until_ok 600 tc kubeconfig --force "$d/kubeconfig"
 kubectl --kubeconfig "$d/kubeconfig" config set-cluster rt-field --server=https://127.0.0.1:16443 >/dev/null
-# Boot once more from the disk alone, the way every run will.
-tc shutdown --wait=false || true
-for _ in $(seq 1 60); do kill -0 "$(cat "$d/pid")" 2>/dev/null || break; sleep 2; done
-vm_stop "$d"
-log "talos: boot from the installed disk"
-vm_start dut "$d"
 RUN=$d
 default_ns "$d/kubeconfig"
 has_node() { kc get nodes -o name | grep -q .; }

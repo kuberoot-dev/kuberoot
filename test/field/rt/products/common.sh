@@ -10,6 +10,7 @@ kubelet_rt_yaml() {
 cpuManagerPolicy: static
 cpuManagerPolicyOptions:
   full-pcpus-only: "true"
+  strict-cpu-reservation: "true"
 reservedSystemCPUs: "0-1"
 memoryManagerPolicy: Static
 reservedMemory:
@@ -27,7 +28,7 @@ YAML
 }
 # The same as kubelet flags, for products configured by flags.
 KUBELET_RT_FLAGS=(
-  cpu-manager-policy=static cpu-manager-policy-options=full-pcpus-only=true reserved-cpus=0-1
+  cpu-manager-policy=static cpu-manager-policy-options=full-pcpus-only=true,strict-cpu-reservation=true reserved-cpus=0-1
   memory-manager-policy=Static reserved-memory=0:memory=1124Mi kube-reserved=memory=512Mi
   system-reserved=memory=512Mi eviction-hard=memory.available\<100Mi topology-manager-policy=single-numa-node
 )

@@ -38,3 +38,9 @@ kv irq_effective "$(cat /proc/irq/*/effective_affinity_list 2>/dev/null | sort |
 # Interrupts that fired on CPUs 2 and 3 so far (device lines only).
 kv device_irqs_cpu2_3 "$(awk 'NR>1 && $1 ~ /^[0-9]+:$/ {s+=$4+$5} END{print s+0}' /proc/interrupts)"
 kv loc_irqs "$(awk '$1=="LOC:"{print $2","$3","$4","$5}' /proc/interrupts)"
+# Every interrupt line that fired on CPU 2 or 3, with its affinity.
+awk 'NR>1 && ($4+0>0 || $5+0>0) {irq=$1; sub(":","",irq); printf "%s\t%s %s %s %s|%s\n", "irq_on_rt_cpus", irq, $4, $5, (irq ~ /^[0-9]+$/ ? "" : "-"), substr($0, index($0,$6))}' /proc/interrupts | while IFS= read -r l; do
+  irq=$(echo "$l" | cut -f2 | cut -d' ' -f1)
+  aff=$(cat /proc/irq/$irq/smp_affinity_list 2>/dev/null || echo -)
+  printf '%s aff=%s\n' "$l" "$aff"
+done

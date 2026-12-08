@@ -18,18 +18,20 @@ after-reboot)
   apt-get purge -y -qq $(dpkg-query -W -f '${Package}\n' 'linux-image-*cloud*' 2>/dev/null) >/dev/null || true
   update-grub; apt-get clean
   mkdir -p /etc/rancher/k3s
-  { echo 'disable: [traefik, servicelb]'
-    echo 'tls-san: [127.0.0.1]'
-    echo 'kubelet-arg:'
-    for f in "${KUBELET_RT_FLAGS[@]}"; do echo "  - \"${f//\\/}\""; done
-  } > /etc/rancher/k3s/config.yaml
+  printf 'disable: [traefik, servicelb]\ntls-san: [127.0.0.1]\n' > /etc/rancher/k3s/config.yaml
+  # The kubelet settings as a configuration drop-in, which k3s's kubelet
+  # reads: kubelet-arg values are split at commas, and the CPU manager
+  # options are a comma-separated list.
+  mkdir -p /var/lib/rancher/k3s/agent/etc/kubelet.conf.d
+  { printf 'apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\n'; kubelet_rt_yaml; } \
+    > /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-rt.conf
   printf 'mirrors:\n  "10.0.2.2:5000":\n    endpoint: ["http://10.0.2.2:5000"]\n' > /etc/rancher/k3s/registries.yaml
   curl -fsSL --retry 5 -o /usr/local/bin/k3s "https://github.com/k3s-io/k3s/releases/download/$K3S_VERSION/k3s"
   echo "$K3S_SHA256  /usr/local/bin/k3s" | sha256sum -c
   chmod +x /usr/local/bin/k3s
   curl -fsSL --retry 5 -o /root/install-k3s.sh "https://raw.githubusercontent.com/k3s-io/k3s/$K3S_VERSION/install.sh"
   INSTALL_K3S_SKIP_DOWNLOAD=true sh /root/install-k3s.sh
-  cat /etc/rancher/k3s/config.yaml
+  cat /etc/rancher/k3s/config.yaml /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-rt.conf
   wait_ready k3s kubectl
   prepull k3s kubectl
   kubeconfig_out /etc/rancher/k3s/k3s.yaml

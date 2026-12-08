@@ -14,7 +14,9 @@ dut_up() { # dut_up <product>
   until_ok 900 kc get --raw /readyz || { echo "$p: API not ready in 900s" >&2; return 1; }
   has_node() { kc get nodes -o name | grep -q .; }
   until_ok 600 has_node
-  kc wait --for=condition=Ready nodes --all --timeout=600s >/dev/null
+  # The API can answer /readyz and still refuse a list for a while after a
+  # boot (aggregated APIs not yet available): retry instead of failing.
+  until_ok 600 kc wait --for=condition=Ready nodes --all --timeout=30s || { echo "$p: node not Ready" >&2; return 1; }
   # Pods of the cluster itself settle after the node turns Ready.
   local good=0
   for _ in $(seq 1 60); do

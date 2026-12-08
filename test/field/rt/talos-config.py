@@ -9,7 +9,7 @@ import yaml
 path, installer = sys.argv[1], sys.argv[2]
 docs = [d for d in yaml.safe_load_all(open(path)) if d is not None]
 KUBELET = {
-    'cpuManagerPolicy': 'static', 'cpuManagerPolicyOptions': {'full-pcpus-only': 'true'},
+    'cpuManagerPolicy': 'static', 'cpuManagerPolicyOptions': {'full-pcpus-only': 'true', 'strict-cpu-reservation': 'true'},
     'reservedSystemCPUs': '0-1', 'memoryManagerPolicy': 'Static',
     'reservedMemory': [{'numaNode': 0, 'limits': {'memory': '1124Mi'}}],
     'kubeReserved': {'memory': '512Mi'}, 'systemReserved': {'memory': '512Mi'},
