@@ -25,6 +25,9 @@ spec:
       # they would share CPUs 0 and 1 with kubelet, containerd and the node
       # API, and a real-time task in such a pod, or one that starts before
       # the kubelet moves it to its own CPUs, would take them from the node.
+      # The kubelet does not keep a CPU back for those pods; kinit gives it a
+      # static pod that requests part of one, so whole CPUs never take the
+      # last (cmd/kinit/sharedcpu.go).
       strict-cpu-reservation: "true"
     reservedSystemCPUs: "0-1"
     # Memory of such pods from the NUMA node of their CPUs.
