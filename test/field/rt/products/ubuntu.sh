@@ -33,8 +33,18 @@ cluster-config:
 extra-sans: [127.0.0.1]
 extra-node-kubelet-args:
 YAML
-    for f in "${KUBELET_RT_FLAGS[@]}"; do echo "  --${f%%=*}: \"${f#*=}\"" | sed 's/\\//g'; done
+    # The kubelet takes one CPU manager option per --cpu-manager-policy-options
+    # flag (the value is not split at commas), and the args map holds a flag
+    # once: the options go in a configuration drop-in instead.
+    for f in "${KUBELET_RT_FLAGS[@]}"; do
+      case "$f" in cpu-manager-policy-options=*) continue ;; esac
+      echo "  --${f%%=*}: \"${f#*=}\"" | sed 's/\\//g'
+    done
+    echo '  --config-dir: "/var/snap/k8s/common/etc/kubelet.conf.d"'
   } > /root/bootstrap.yaml
+  mkdir -p /var/snap/k8s/common/etc/kubelet.conf.d
+  printf 'apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\ncpuManagerPolicyOptions:\n  full-pcpus-only: "true"\n  strict-cpu-reservation: "true"\n' \
+    > /var/snap/k8s/common/etc/kubelet.conf.d/90-rt.conf
   cat /root/bootstrap.yaml
   k8s bootstrap --file /root/bootstrap.yaml
   k8s status --wait-ready --timeout 10m
