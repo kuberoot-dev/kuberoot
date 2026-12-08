@@ -1533,6 +1533,13 @@ func (in *OSConfigSpec) DeepCopyInto(out *OSConfigSpec) {
 			(*out)[key] = val
 		}
 	}
+	if in.HugePages != nil {
+		in, out := &in.HugePages, &out.HugePages
+		*out = make(map[string]int64, len(*in))
+		for key, val := range *in {
+			(*out)[key] = val
+		}
+	}
 	if in.RebootRequestedAt != nil {
 		in, out := &in.RebootRequestedAt, &out.RebootRequestedAt
 		*out = (*in).DeepCopy()
@@ -1559,6 +1566,13 @@ func (in *OSConfigStatus) DeepCopyInto(out *OSConfigStatus) {
 		copy(*out, *in)
 	}
 	in.BootTime.DeepCopyInto(&out.BootTime)
+	if in.HugePages != nil {
+		in, out := &in.HugePages, &out.HugePages
+		*out = make(map[string]int64, len(*in))
+		for key, val := range *in {
+			(*out)[key] = val
+		}
+	}
 	if in.GPUs != nil {
 		in, out := &in.GPUs, &out.GPUs
 		*out = make([]NodeGPU, len(*in))

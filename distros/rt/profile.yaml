@@ -40,6 +40,11 @@ spec:
     evictionHard:
       memory.available: 100Mi
     topologyManagerPolicy: single-numa-node
+  # Huge pages for pods that ask for them (hugepages-2Mi, hugepages-1Gi) are
+  # reserved at boot by size; none by default, since how many a node can
+  # spare depends on its memory. A node sets its own in its OSConfig
+  # (spec.hugePages), which takes effect at the next boot.
+  # hugePages: {2Mi: 512, 1Gi: 2}
   sysctls:
     net.ipv4.ip_forward: "1"
     net.ipv6.conf.all.forwarding: "1"

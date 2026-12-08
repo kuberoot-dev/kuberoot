@@ -67,6 +67,7 @@ func boot() error {
 	if err := applySysctls(activeProfile.Spec.Sysctls); err != nil {
 		log.Printf("sysctls: %v", err)
 	}
+	reserveHugePages(activeProfile.Spec.HugePages)
 	if err := loadBootRuleset(activeProfile.Spec.BootRuleset); err != nil {
 		log.Printf("boot ruleset: %v", err)
 	}

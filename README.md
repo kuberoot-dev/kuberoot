@@ -236,6 +236,12 @@ The outcome is the pod's condition `rt.kuberoot.dev/deadline`: true with the pro
 
 Timer migration is off (`kernel.timer_migration=0`), so the timer a real-time task sleeps on fires on the task's own CPU instead of on CPU 0 or 1, from where the wake-up would have to cross CPUs. Timers that pods set on a CPU before it went to a real-time task do not stay there: since Linux 6.9 the kernel hands the timers of an idle or tickless CPU to a CPU that runs. A timer that falls due on the CPU of a loop spinning at a real-time priority is run by the CPU's `ktimers` thread, which has the lowest real-time priority, so it waits until the loop sleeps and the timer tick stays on meanwhile; a loop that sleeps every period, as control loops do, gives it the CPU.
 
+A loop that keeps its buffers in huge pages asks for them as it asks for memory, `hugepages-2Mi` or `hugepages-1Gi` in its requests and limits; its memory then misses the TLB less and, once touched, never faults. The node reserves huge pages at boot, before the kubelet starts and counts them, and the pages are taken out of the node's memory whether pods use them or not. So the distribution reserves none, and a node sets its own, by page size, in its OSConfig; a change takes effect at the next boot, and `status.hugePages` shows what is reserved now:
+
+```shell
+kubectl patch osconfig plc-1 --type merge -p '{"spec":{"hugePages":{"2Mi":512,"1Gi":2}}}'
+```
+
 How late the node wakes a real-time task is a resource of the node API, `latencytests`: cyclictest runs a SCHED_FIFO thread on each CPU asked for, the CPUs without a timer tick by default, and the test reports per CPU and overall the least, mean and most latency and the 99th and 99.99th percentiles.
 
 With `policy: deadline` the test measures deadline tasks: each CPU becomes a partition of its own for the test's length, with a thread that reserves `runtimeMicroseconds` (a tenth of the interval by default) every `intervalMicroseconds` and reports how late each period's job started. The test takes its CPUs whole, so it runs only on CPUs no pod holds.
@@ -558,7 +564,7 @@ On the edge distribution the kubelet evicts pods for disk pressure only when les
 
 | Resource | What it does |
 |---|---|
-| `osconfigs` | the node's operating system settings, and the health of its state partition (`status.stateStorage`: Healthy, Full, ReadOnly or Failing, read without writing to it) |
+| `osconfigs` | the node's operating system settings (DNS servers, sysctls, huge pages reserved at boot, reboots), and the health of its state partition (`status.stateStorage`: Healthy, Full, ReadOnly or Failing, read without writing to it) |
 | `nodeservices` | the services kinit runs, their state and logs |
 | `disks` | block devices |
 | `installations` | writes the system onto a disk, from boot media |

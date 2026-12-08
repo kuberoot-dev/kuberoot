@@ -3120,6 +3120,21 @@ func schema_pkg_apis_node_v1alpha1_OSConfigSpec(ref common.ReferenceCallback) co
 							},
 						},
 					},
+					"hugePages": {
+						SchemaProps: spec.SchemaProps{
+							Description: "HugePages are the huge pages to reserve, by page size (2Mi, 1Gi) on top of the distribution's; pods ask for them as hugepages-2Mi and hugepages-1Gi. They are reserved at boot, before the kubelet starts and counts them: a change takes effect at the next boot.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"integer"},
+										Format: "int64",
+									},
+								},
+							},
+						},
+					},
 					"rebootRequestedAt": {
 						SchemaProps: spec.SchemaProps{
 							Description: "RebootRequestedAt reboots the node when set to a time after its last boot.",
@@ -3203,6 +3218,21 @@ func schema_pkg_apis_node_v1alpha1_OSConfigStatus(ref common.ReferenceCallback) 
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"integer"},
 							Format: "int64",
+						},
+					},
+					"hugePages": {
+						SchemaProps: spec.SchemaProps{
+							Description: "HugePages are the huge pages reserved now, per page size the kernel supports.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"integer"},
+										Format: "int64",
+									},
+								},
+							},
 						},
 					},
 					"gpus": {

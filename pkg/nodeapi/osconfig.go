@@ -25,6 +25,7 @@ import (
 	"github.com/kuberoot-dev/kuberoot/pkg/apis/node"
 	"github.com/kuberoot-dev/kuberoot/pkg/atomicfile"
 	"github.com/kuberoot-dev/kuberoot/pkg/gpu"
+	"github.com/kuberoot-dev/kuberoot/pkg/hugepages"
 	"github.com/kuberoot-dev/kuberoot/pkg/supervisor"
 )
 
@@ -97,6 +98,11 @@ func (s *osConfigStorage) Update(ctx context.Context, name string, objInfo rest.
 		return nil, false, err
 	}
 	spec := updated.(*node.OSConfig).Spec
+	// Huge pages are reserved at boot only, by kinit, before the kubelet
+	// counts them; here the sizes are checked against the kernel's.
+	if err := hugepages.Check(spec.HugePages); err != nil {
+		return nil, false, apierrors.NewBadRequest(err.Error())
+	}
 	if err := applyOSSpec(spec); err != nil {
 		return nil, false, apierrors.NewBadRequest(err.Error())
 	}
@@ -181,6 +187,7 @@ func readOSStatus() node.OSConfigStatus {
 		BootTime:      metav1.NewTime(time.Now().Add(-time.Duration(info.Uptime) * time.Second).Truncate(time.Second)),
 		MemoryTotal:   int64(info.Totalram) * int64(info.Unit),
 		MemoryFree:    int64(info.Freeram) * int64(info.Unit),
+		HugePages:     hugepages.Reserved(),
 		StateStorage:  readStateStorage(),
 	}
 	if gpus, err := gpu.Find(); err == nil {

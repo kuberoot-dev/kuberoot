@@ -20,6 +20,11 @@ type OSConfigSpec struct {
 	Nameservers []string `json:"nameservers,omitempty"`
 	// Sysctls are kernel parameters applied on top of the distro defaults.
 	Sysctls map[string]string `json:"sysctls,omitempty"`
+	// HugePages are the huge pages to reserve, by page size (2Mi, 1Gi) on
+	// top of the distribution's; pods ask for them as hugepages-2Mi and
+	// hugepages-1Gi. They are reserved at boot, before the kubelet starts
+	// and counts them: a change takes effect at the next boot.
+	HugePages map[string]int64 `json:"hugePages,omitempty"`
 	// RebootRequestedAt reboots the node when set to a time after its last boot.
 	RebootRequestedAt *metav1.Time `json:"rebootRequestedAt,omitempty"`
 }
@@ -35,6 +40,9 @@ type OSConfigStatus struct {
 	BootTime    metav1.Time `json:"bootTime,omitempty"`
 	MemoryTotal int64       `json:"memoryTotal,omitempty"`
 	MemoryFree  int64       `json:"memoryFree,omitempty"`
+	// HugePages are the huge pages reserved now, per page size the kernel
+	// supports.
+	HugePages map[string]int64 `json:"hugePages,omitempty"`
 	// GPUs the node's NVIDIA driver drives.
 	// +listType=atomic
 	GPUs []NodeGPU `json:"gpus,omitempty"`
