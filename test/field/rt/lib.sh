@@ -187,6 +187,10 @@ plant_up() {
   vm_stop "$d" 2>/dev/null || true
   [ ! -d "$d" ] || mv "$d" "/work/trash/run-plant-$(date +%s)"
   clone "$RT_GOLDEN/null" "$d"
+  # Fresh firmware variables: the null image's saved boot entry names the
+  # disk at the null VM's PCI address, and the plant's differs. Without
+  # entries the firmware boots the disk's removable-media path.
+  cp "$OVMF_VARS" "$d/vars.fd"
   printf 'instance-id: rt-plant-%s\nlocal-hostname: rt-plant\n' "$(date +%s)" > "$d/meta-data"
   printf '#cloud-config\nusers:\n  - name: field\n    sudo: ALL=(ALL) NOPASSWD:ALL\n    shell: /bin/bash\n    ssh_authorized_keys: [%s]\n' "$(cat "$RT_KEY.pub")" > "$d/user-data"
   cat > "$d/network-config" <<'YAML'
