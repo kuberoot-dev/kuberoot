@@ -113,6 +113,9 @@ dut_repair() {
   echo "removed /var/lib/kubelet/{memory,cpu}_manager_state and restarted $unit over SSH" > "$out/manual-repair.txt"
   local t0=$SECONDS
   until_ok 600 kc get --raw /readyz || return 1
+  # dut_up may have given up before it learned the node's name.
+  DUT_BOOT=$(cat "$RUN/boot-start.txt")
+  DUT_NODE=$(kc get nodes -o jsonpath='{.items[0].metadata.name}')
   until_ok 600 fresh || return 1
   echo $((SECONDS - t0)) > "$out/repair-to-ready-seconds"
 }

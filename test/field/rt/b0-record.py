@@ -84,7 +84,8 @@ if p == 'talos':
         reasons.append('preempt=full not on the command line')
 elif 'PREEMPT_RT' not in version:
     reasons.append('kernel is not PREEMPT_RT')
-booted = not (out / 'boot-failure.txt').exists() or (out / 'manual-repair.txt').exists()
+repaired = (out / 'repair-to-ready-seconds').exists()
+booted = not (out / 'boot-failure.txt').exists() or repaired
 if not booted:
     # The cluster never came up: only the kernel's settings could be read,
     # and the kubelet's settings, FIFO and cyclictest are not measured.
@@ -95,7 +96,9 @@ if (out / 'boot-failure.txt').exists():
     detail = (out / 'kubelet-failure.txt').read_text().strip().splitlines()[-1:] if (out / 'kubelet-failure.txt').exists() else []
     reasons.append('cluster did not come up after a reboot of the cloned node'
                    + (f" ({detail[0][-200:]})" if detail else '')
-                   + ('; came up after removing the kubelet state files by hand over SSH' if (out / 'manual-repair.txt').exists() else '; no repair possible'))
+                   + ('; came up after removing the kubelet state files by hand over SSH' if repaired else
+                      '; still down after removing the kubelet state files by hand over SSH' if (out / 'manual-repair.txt').exists() else
+                      '; no repair possible without a shell'))
 if booted and (not ct or not ct.get('all')):
     reasons.append('cyclictest produced no result')
 
