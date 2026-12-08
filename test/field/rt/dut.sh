@@ -17,6 +17,12 @@ dut_up() { # dut_up <product>
   # The API can answer /readyz and still refuse a list for a while after a
   # boot (aggregated APIs not yet available): retry instead of failing.
   until_ok 600 kc wait --for=condition=Ready nodes --all --timeout=30s || { echo "$p: node not Ready" >&2; return 1; }
+  # The golden disk's node object still says Ready from before the
+  # shutdown: wait for this boot's kubelet itself, a heartbeat after the
+  # boot and its /configz answering.
+  DUT_BOOT=$(cat "$RUN/boot-start.txt")
+  DUT_NODE=$(kc get nodes -o jsonpath='{.items[0].metadata.name}')
+  until_ok "${DUT_KUBELET_TIMEOUT:-420}" fresh || { echo "$p: no kubelet of this boot answers" >&2; return 1; }
   # Pods of the cluster itself settle after the node turns Ready.
   local good=0
   for _ in $(seq 1 60); do
@@ -32,6 +38,12 @@ dut_up() { # dut_up <product>
   kc label ns rt-field --overwrite pod-security.kubernetes.io/enforce=privileged >/dev/null
 }
 dut_down() { vm_stop "$RUN"; }
+# fresh: the node's kubelet of this boot answers (a heartbeat after the boot
+# started, and its /configz).
+fresh() {
+  [ "$(kc get node "$DUT_NODE" -o jsonpath='{.status.conditions[?(@.type=="Ready")].lastHeartbeatTime}')" \> "$DUT_BOOT" ] &&
+    kc get --raw "/api/v1/nodes/$DUT_NODE/proxy/configz" >/dev/null
+}
 
 # probe_pod <name> <cpus> <command...>: a Guaranteed pod on whole CPUs with
 # CAP_SYS_NICE and CAP_IPC_LOCK, the way an RT loop runs (README of rt).
@@ -86,6 +98,6 @@ dut_repair() {
   echo "removed /var/lib/kubelet/{memory,cpu}_manager_state and restarted $unit over SSH" > "$out/manual-repair.txt"
   local t0=$SECONDS
   until_ok 600 kc get --raw /readyz || return 1
-  until_ok 600 kc wait --for=condition=Ready nodes --all --timeout=30s || return 1
+  until_ok 600 fresh || return 1
   echo $((SECONDS - t0)) > "$out/repair-to-ready-seconds"
 }
