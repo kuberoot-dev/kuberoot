@@ -42,6 +42,9 @@ if ! dut_up "$p"; then
     python3 "$RT_SCRIPTS/b0-record.py" "$p" "$out" "$round" "$order" | tee "$out/record.json"; result "$(cat "$out/record.json")"; exit 1; }
   kc get ns rt-field >/dev/null 2>&1 || kc create ns rt-field >/dev/null
   kc label ns rt-field --overwrite pod-security.kubernetes.io/enforce=privileged >/dev/null
+  # A namespace made seconds after the controllers start has no service
+  # account yet, and pods in it are refused until it does.
+  until_ok 180 kc -n rt-field get serviceaccount default
 fi
 kc get nodes -o wide > "$out/nodes.txt"
 kc describe nodes > "$out/node-describe.txt"

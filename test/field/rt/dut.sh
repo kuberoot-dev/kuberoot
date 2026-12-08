@@ -36,6 +36,9 @@ dut_up() { # dut_up <product>
   # Privileged pods (the inspector) need the namespace's consent where
   # Pod Security admission enforces a default (Talos).
   kc label ns rt-field --overwrite pod-security.kubernetes.io/enforce=privileged >/dev/null
+  # A namespace made seconds after the controllers start has no service
+  # account yet, and pods in it are refused until it does.
+  until_ok 180 kc -n rt-field get serviceaccount default
 }
 dut_down() { vm_stop "$RUN"; }
 # fresh: the node's kubelet of this boot answers (a heartbeat after the boot
@@ -113,6 +116,9 @@ dut_repair() {
   echo "removed /var/lib/kubelet/{memory,cpu}_manager_state and restarted $unit over SSH" > "$out/manual-repair.txt"
   local t0=$SECONDS
   until_ok 600 kc get --raw /readyz || return 1
+  # dut_up may have given up before it learned the node's name.
+  DUT_BOOT=$(cat "$RUN/boot-start.txt")
+  DUT_NODE=$(kc get nodes -o jsonpath='{.items[0].metadata.name}')
   until_ok 600 fresh || return 1
   echo $((SECONDS - t0)) > "$out/repair-to-ready-seconds"
 }

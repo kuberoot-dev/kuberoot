@@ -19,6 +19,9 @@ log "$p: boot the DUT"
 dut_up "$p" || { dut_repair "$p" "$out" && echo "$p: needed a manual repair after boot" || exit 1; }
 kc get ns rt-field >/dev/null 2>&1 || kc create ns rt-field >/dev/null
 kc label ns rt-field --overwrite pod-security.kubernetes.io/enforce=privileged >/dev/null
+# A namespace made seconds after the controllers start has no service
+# account yet, and pods in it are refused until it does.
+until_ok 180 kc -n rt-field get serviceaccount default
 log "$p: controller pod"
 PROBE_HOSTNET=1 probe_pod p1-ctl 1 /usr/bin/p1 ctl --port 9000 --prio 80
 kc -n rt-field wait --for=condition=Ready pod/p1-ctl --timeout=300s
