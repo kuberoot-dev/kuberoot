@@ -186,3 +186,21 @@ func TestJudge(t *testing.T) {
 		t.Fatalf("a wake-up as late as the limit failed the test: %s %v", st.Phase, st.OverLimitCPUs)
 	}
 }
+
+// Chunks add up: the histograms merge, the mean weighs each chunk by its
+// samples, and the percentiles come from the merged histogram.
+func TestMergeChunks(t *testing.T) {
+	a := []Tally{{CPU: 2, Samples: 100, Min: 2, Max: 9, Sum: 300, Histogram: map[string]int64{"2": 50, "4": 49, "9": 1}}}
+	b := []Tally{{CPU: 2, Samples: 100, Min: 1, Max: 30, Sum: 500, Histogram: map[string]int64{"1": 10, "5": 89, "30": 1}},
+		{CPU: 3, Samples: 10, Min: 3, Max: 3, Sum: 30, Histogram: map[string]int64{"3": 10}}}
+	got := Merge(Merge(nil, a), b)
+	if len(got) != 2 || got[0].CPU != 2 || got[0].Samples != 200 || got[0].Min != 1 || got[0].Max != 30 || got[0].Histogram["2"] != 50 || got[0].Histogram["5"] != 89 {
+		t.Fatalf("merged %+v", got)
+	}
+	st := Results(got)
+	c := st.CPUs[0]
+	// 200 samples: the 198th latest is in the 5us bucket, the 99.99th is the 30us one.
+	if c.AvgMicroseconds != 4 || c.P99Microseconds != 5 || c.P9999Microseconds != 30 || st.MaxMicroseconds != 30 {
+		t.Fatalf("results %+v, worst %d", c, st.MaxMicroseconds)
+	}
+}

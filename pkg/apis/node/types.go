@@ -712,17 +712,25 @@ type LatencyTestSpec struct {
 	// RuntimeMicroseconds the deadline threads reserve every period; a
 	// tenth of the interval when 0.
 	RuntimeMicroseconds int32 `json:"runtimeMicroseconds,omitempty"`
+	// Stop ends a test before its duration: what it measured so far stays,
+	// marked partial. The only field a test may change.
+	Stop bool `json:"stop,omitempty"`
 }
 
 type LatencyTestStatus struct {
-	// Phase: Pending, Running, Succeeded or Failed. A test that ran to its
-	// end and saw a wake-up later than MaxLatencyMicroseconds failed.
+	// Phase: Pending, Running, Succeeded, Stopped (by spec.stop) or Failed.
+	// A test that saw a wake-up later than MaxLatencyMicroseconds failed.
+	// The results grow while the test runs, a few minutes at a time.
 	Phase      string       `json:"phase,omitempty"`
 	Message    string       `json:"message,omitempty"`
 	StartedAt  *metav1.Time `json:"startedAt,omitempty"`
 	FinishedAt *metav1.Time `json:"finishedAt,omitempty"`
 	// Kernel the test ran on, and whether it is fully preemptible.
 	Kernel string `json:"kernel,omitempty"`
+	// MeasuredSeconds the results cover; Partial when that is less than the
+	// test's duration because it was stopped, failed or the node restarted.
+	MeasuredSeconds int64 `json:"measuredSeconds,omitempty"`
+	Partial         bool  `json:"partial,omitempty"`
 	// Results per CPU, then the worst of them: latencies in microseconds.
 	CPUs              []CPULatency `json:"cpus,omitempty"`
 	MaxMicroseconds   int64        `json:"maxMicroseconds,omitempty"`

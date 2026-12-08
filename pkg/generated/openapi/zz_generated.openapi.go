@@ -1970,6 +1970,13 @@ func schema_pkg_apis_node_v1alpha1_LatencyTestSpec(ref common.ReferenceCallback)
 							Format:      "int32",
 						},
 					},
+					"stop": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Stop ends a test before its duration: what it measured so far stays, marked partial. The only field a test may change.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 				},
 			},
 		},
@@ -1984,7 +1991,7 @@ func schema_pkg_apis_node_v1alpha1_LatencyTestStatus(ref common.ReferenceCallbac
 				Properties: map[string]spec.Schema{
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Phase: Pending, Running, Succeeded or Failed. A test that ran to its end and saw a wake-up later than MaxLatencyMicroseconds failed.",
+							Description: "Phase: Pending, Running, Succeeded, Stopped (by spec.stop) or Failed. A test that saw a wake-up later than MaxLatencyMicroseconds failed. The results grow while the test runs, a few minutes at a time.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -2010,6 +2017,19 @@ func schema_pkg_apis_node_v1alpha1_LatencyTestStatus(ref common.ReferenceCallbac
 							Description: "Kernel the test ran on, and whether it is fully preemptible.",
 							Type:        []string{"string"},
 							Format:      "",
+						},
+					},
+					"measuredSeconds": {
+						SchemaProps: spec.SchemaProps{
+							Description: "MeasuredSeconds the results cover; Partial when that is less than the test's duration because it was stopped, failed or the node restarted.",
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"partial": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"boolean"},
+							Format: "",
 						},
 					},
 					"cpus": {

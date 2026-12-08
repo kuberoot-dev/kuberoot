@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,8 +32,8 @@ const ProbeCommand = "rt-deadline-probe"
 // with one probe process in it whose thread reserves runtime every interval
 // and yields at once: the kernel wakes it at the start of each period, and
 // how late it ran is recorded.
-func runDeadline(ctx context.Context, s node.LatencyTestSpec) (node.LatencyTestStatus, error) {
-	var st node.LatencyTestStatus
+func runDeadline(ctx context.Context, s node.LatencyTestSpec) ([]Tally, error) {
+	var st []Tally
 	cpus, err := ParseCPUList(CPUs(s))
 	if err != nil {
 		return st, err
@@ -68,12 +67,22 @@ func runDeadline(ctx context.Context, s node.LatencyTestSpec) (node.LatencyTestS
 			return st, err
 		}
 		defer unix.Close(fd)
-		cmd := exec.CommandContext(ctx, exe, ProbeCommand, "-cpu", strconv.Itoa(cpu),
+		cmd := exec.Command(exe, ProbeCommand, "-cpu", strconv.Itoa(cpu),
 			"-runtime", d.Runtime.String(), "-period", d.Period.String(),
 			"-duration", (time.Duration(s.DurationSeconds) * time.Second).String())
 		cmd.SysProcAttr = &syscall.SysProcAttr{UseCgroupFD: true, CgroupFD: fd}
 		// One thread runs Go code, and nothing interrupts it to preempt it.
 		cmd.Env = append(os.Environ(), "GOMAXPROCS=1", "GODEBUG=asyncpreemptoff=1")
+		// The probe stops early, and reports, when its standard input
+		// closes: when ctx ends.
+		stop, err := cmd.StdinPipe()
+		if err != nil {
+			return st, err
+		}
+		go func() {
+			<-ctx.Done()
+			stop.Close()
+		}()
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -88,25 +97,20 @@ func runDeadline(ctx context.Context, s node.LatencyTestSpec) (node.LatencyTestS
 				errs = append(errs, fmt.Sprintf("CPU %d: %s", cpu, msg))
 				return
 			}
-			var c node.CPULatency
+			var c Tally
 			if err := json.Unmarshal(out, &c); err != nil {
 				errs = append(errs, fmt.Sprintf("CPU %d: %v", cpu, err))
 				return
 			}
-			st.CPUs = append(st.CPUs, c)
+			st = append(st, c)
 		}()
 	}
 	wg.Wait()
+	st = Merge(nil, st)
 	if len(errs) > 0 {
 		sort.Strings(errs)
 		return st, fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
-	for _, c := range st.CPUs {
-		st.MaxMicroseconds = max(st.MaxMicroseconds, c.MaxMicroseconds)
-		st.P99Microseconds = max(st.P99Microseconds, c.P99Microseconds)
-		st.P9999Microseconds = max(st.P9999Microseconds, c.P9999Microseconds)
-	}
-	sort.Slice(st.CPUs, func(i, j int) bool { return st.CPUs[i].CPU < st.CPUs[j].CPU })
 	return st, nil
 }
 
@@ -153,8 +157,8 @@ func ProbeMain(args []string) int {
 	return 0
 }
 
-func probe(cpu int, d Deadline, duration time.Duration) (node.CPULatency, error) {
-	c := node.CPULatency{CPU: int32(cpu)}
+func probe(cpu int, d Deadline, duration time.Duration) (Tally, error) {
+	c := Tally{CPU: int32(cpu)}
 	// No page faults while measuring, and no allocation in the loop.
 	if err := unix.Mlockall(unix.MCL_CURRENT | unix.MCL_FUTURE); err != nil {
 		return c, fmt.Errorf("mlockall: %w", err)
@@ -205,11 +209,22 @@ func probe(cpu int, d Deadline, duration time.Duration) (node.CPULatency, error)
 		return c, fmt.Errorf("no dl.deadline in /proc/thread-self/sched")
 	}
 	end := t0 + int64(duration)
-	var k int64
+	// Standard input is the parent's: read without blocking every thousand
+	// periods or so, it ends (0 bytes) when the parent wants the results now.
+	_ = unix.SetNonblock(0, true)
+	var one [1]byte
+	stopped := func() bool {
+		n, _, errno := unix.RawSyscall(unix.SYS_READ, 0, uintptr(unsafe.Pointer(&one[0])), 1)
+		return errno == 0 && n == 0
+	}
+	var k, polls int64
 	for {
 		yield()
 		t, dk := now(), deadline()
 		if t >= end {
+			break
+		}
+		if polls++; polls&1023 == 0 && stopped() {
 			break
 		}
 		k++
@@ -221,19 +236,11 @@ func probe(cpu int, d Deadline, duration time.Duration) (node.CPULatency, error)
 		dprev = dk
 	}
 	st.close()
-	c.Samples, c.MinMicroseconds, c.MaxMicroseconds = st.samples, 0, st.max
+	c.Samples, c.Min, c.Max, c.Sum = st.samples, 0, st.max, float64(st.sum)
 	if c.Samples == 0 {
 		return c, fmt.Errorf("no activations in %s", duration)
 	}
-	c.AvgMicroseconds = int64(math.Round(float64(st.sum) / float64(c.Samples)))
-	m := map[string]int64{}
-	for us, n := range st.hist {
-		if n > 0 {
-			m[strconv.Itoa(us)] = n
-		}
-	}
-	c.P99Microseconds = percentile(m, c.Samples, c.MaxMicroseconds, 0.99)
-	c.P9999Microseconds = percentile(m, c.Samples, c.MaxMicroseconds, 0.9999)
+	c.Histogram = histogramOf(st.hist)
 	return c, nil
 }
 

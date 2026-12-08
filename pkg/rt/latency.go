@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/kuberoot-dev/kuberoot/pkg/apis/node"
@@ -186,23 +187,30 @@ func Judge(s node.LatencyTestSpec, st *node.LatencyTestStatus) {
 	}
 }
 
-// Run runs a test and returns its results; dir holds its output.
-func Run(ctx context.Context, s node.LatencyTestSpec, dir string) (node.LatencyTestStatus, error) {
-	var st node.LatencyTestStatus
+// RunChunk measures for seconds, as the test asks, and returns what each
+// CPU saw; dir holds cyclictest's output. When ctx ends, cyclictest is
+// interrupted and still reports what it measured until then.
+func RunChunk(ctx context.Context, s node.LatencyTestSpec, dir string, seconds int32) ([]Tally, error) {
 	s = Defaults(s)
+	s.DurationSeconds = seconds
 	if s.Policy == PolicyDeadline {
 		return runDeadline(ctx, s)
 	}
 	out := filepath.Join(dir, "cyclictest.json")
+	_ = os.Remove(out)
 	cmd := exec.CommandContext(ctx, Cyclictest, Args(s, CPUs(s), out)...)
-	if msg, err := cmd.CombinedOutput(); err != nil {
-		return st, fmt.Errorf("cyclictest: %v: %s", err, strings.TrimSpace(string(msg)))
+	// Interrupted, cyclictest ends its threads and writes its report.
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGINT) }
+	cmd.WaitDelay = 10 * time.Second
+	msg, err := cmd.CombinedOutput()
+	raw, rerr := os.ReadFile(out)
+	if rerr != nil {
+		if err != nil {
+			return nil, fmt.Errorf("cyclictest: %v: %s", err, strings.TrimSpace(string(msg)))
+		}
+		return nil, rerr
 	}
-	raw, err := os.ReadFile(out)
-	if err != nil {
-		return st, err
-	}
-	return Parse(raw)
+	return parseTallies(raw)
 }
 
 type report struct {
@@ -216,30 +224,32 @@ type report struct {
 	} `json:"thread"`
 }
 
+// parseTallies reads cyclictest's JSON report, a tally per CPU.
+func parseTallies(raw []byte) ([]Tally, error) {
+	var r report
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return nil, fmt.Errorf("cyclictest report: %w", err)
+	}
+	if len(r.Thread) == 0 {
+		return nil, fmt.Errorf("cyclictest report: no threads")
+	}
+	var out []Tally
+	for _, t := range r.Thread {
+		out = append(out, Tally{CPU: t.CPU, Samples: t.Cycles, Min: t.Min, Max: t.Max,
+			Sum: t.Avg * float64(t.Cycles), Histogram: t.Histogram})
+	}
+	return Merge(nil, out), nil
+}
+
 // Parse reads cyclictest's JSON report: per CPU, the least, mean and most
 // latency and the 99th and 99.99th percentiles from the histogram; then the
 // worst of each over the CPUs.
 func Parse(raw []byte) (node.LatencyTestStatus, error) {
-	var st node.LatencyTestStatus
-	var r report
-	if err := json.Unmarshal(raw, &r); err != nil {
-		return st, fmt.Errorf("cyclictest report: %w", err)
+	tallies, err := parseTallies(raw)
+	if err != nil {
+		return node.LatencyTestStatus{}, err
 	}
-	if len(r.Thread) == 0 {
-		return st, fmt.Errorf("cyclictest report: no threads")
-	}
-	for _, t := range r.Thread {
-		c := node.CPULatency{CPU: t.CPU, Samples: t.Cycles, MinMicroseconds: t.Min,
-			AvgMicroseconds: int64(math.Round(t.Avg)), MaxMicroseconds: t.Max}
-		c.P99Microseconds = percentile(t.Histogram, t.Cycles, t.Max, 0.99)
-		c.P9999Microseconds = percentile(t.Histogram, t.Cycles, t.Max, 0.9999)
-		st.CPUs = append(st.CPUs, c)
-		st.MaxMicroseconds = max(st.MaxMicroseconds, c.MaxMicroseconds)
-		st.P99Microseconds = max(st.P99Microseconds, c.P99Microseconds)
-		st.P9999Microseconds = max(st.P9999Microseconds, c.P9999Microseconds)
-	}
-	sort.Slice(st.CPUs, func(i, j int) bool { return st.CPUs[i].CPU < st.CPUs[j].CPU })
-	return st, nil
+	return Results(tallies), nil
 }
 
 // percentile is the latency q of the wake-ups did not exceed; past the

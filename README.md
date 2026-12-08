@@ -253,7 +253,7 @@ metadata: {name: baseline}
 spec: {durationSeconds: 300}
 ```
 
-A test that qualifies a node, before it takes real work or after an upgrade, runs for a day, as rt-tests and OpenShift's latency tests advise (12 to 24 hours under a load like the production one), and says whether the node met a limit: with `maxLatencyMicroseconds` set, a test that saw a later wake-up on any CPU ends `Failed`, keeps its results, and lists those CPUs in `status.overLimitCPUs`. A rollout can wait for the phase. A test runs for at most a week, and tests run one at a time, in the order they were made.
+A test that qualifies a node, before it takes real work or after an upgrade, runs for a day, as rt-tests and OpenShift's latency tests advise (12 to 24 hours under a load like the production one), and says whether the node met a limit: with `maxLatencyMicroseconds` set, a test that saw a later wake-up on any CPU ends `Failed`, keeps its results, and lists those CPUs in `status.overLimitCPUs`. A rollout can wait for the phase. A test runs for at most a week, and tests run one at a time, in the order they were made. It measures five minutes at a time and adds each stretch to its results, so the status shows the test so far while it runs (`status.measuredSeconds`), and a test that ends early keeps what it measured, marked `partial`: one stopped with `spec.stop: true` ends `Stopped`, unless it already broke its limit, and one the node was running when it restarted ends `Failed` and says how far it got. Only the stretch in progress when the node went down is lost.
 
 ```yaml
 apiVersion: node.kuberoot.dev/v1alpha1
