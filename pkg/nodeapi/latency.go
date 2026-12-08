@@ -40,6 +40,9 @@ type latencyRecord struct {
 	Created time.Time              `json:"created"`
 	Spec    node.LatencyTestSpec   `json:"spec"`
 	Status  node.LatencyTestStatus `json:"status"`
+	// Tallies are what the test measured so far, per CPU, with the
+	// histograms its results come from.
+	Tallies []rt.Tally `json:"tallies,omitempty"`
 }
 
 func newLatencyTests(dir string) *latencyTests {
@@ -104,7 +107,8 @@ func (l *latencyTests) next() (string, latencyRecord, bool) {
 func (l *latencyTests) run(ctx context.Context) {
 	for _, n := range l.names() {
 		if r, err := l.load(n); err == nil && r.Status.Phase == "Running" {
-			r.Status.Phase, r.Status.Message = "Failed", "the node restarted during the test"
+			r.Status.Phase, r.Status.Partial = "Failed", true
+			r.Status.Message = fmt.Sprintf("the node restarted during the test, after %ds of %ds: the results cover those", r.Status.MeasuredSeconds, r.Spec.DurationSeconds)
 			_ = l.save(n, r)
 		}
 	}
@@ -134,6 +138,7 @@ func (l *latencyTests) runOne(ctx context.Context, name string, r latencyRecord)
 	}()
 	now := metav1.Now()
 	r.Status = node.LatencyTestStatus{Phase: "Running", StartedAt: &now, Kernel: kernelDescription()}
+	r.Tallies = nil
 	if err := l.save(name, r); err != nil {
 		klog.Errorf("latency test %s: %v", name, err)
 		return
@@ -144,21 +149,86 @@ func (l *latencyTests) runOne(ctx context.Context, name string, r latencyRecord)
 		return
 	}
 	defer os.RemoveAll(work)
-	res, err := rt.Run(tctx, r.Spec, work)
-	if _, gone := l.load(name); gone != nil {
-		return // deleted while it ran
+	// A few minutes at a time: each chunk's results are added to the
+	// record, so a test that stops, fails or is cut short by a restart
+	// keeps what it measured.
+	var measured int64
+	var runErr error
+	for measured < int64(r.Spec.DurationSeconds) && tctx.Err() == nil {
+		chunk := int32(min(int64(rt.ChunkSeconds), int64(r.Spec.DurationSeconds)-measured))
+		began := time.Now()
+		tallies, err := rt.RunChunk(tctx, r.Spec, work, chunk)
+		if len(tallies) > 0 {
+			r.Tallies = rt.Merge(r.Tallies, tallies)
+			if tctx.Err() != nil {
+				measured += int64(time.Since(began).Seconds())
+			} else {
+				measured += int64(chunk)
+			}
+		}
+		cur, gone := l.load(name)
+		if gone != nil {
+			return // deleted while it ran
+		}
+		r.Spec.Stop = cur.Spec.Stop
+		l.publish(&r, measured)
+		if err != nil {
+			runErr = err
+			break
+		}
+		if err := l.save(name, r); err != nil {
+			klog.Errorf("latency test %s: %v", name, err)
+		}
 	}
+	cur, gone := l.load(name)
+	if gone != nil {
+		return
+	}
+	if ctx.Err() != nil {
+		// The node API stops: the test stays Running, with what it
+		// measured, and fails as cut short when the node API starts again.
+		if err := l.save(name, r); err != nil {
+			klog.Errorf("latency test %s: %v", name, err)
+		}
+		return
+	}
+	r.Spec.Stop = cur.Spec.Stop
 	done := metav1.Now()
-	res.StartedAt, res.FinishedAt, res.Kernel = r.Status.StartedAt, &done, r.Status.Kernel
-	res.Phase = "Succeeded"
-	if err != nil {
-		res.Phase, res.Message = "Failed", err.Error()
-	} else {
-		rt.Judge(r.Spec, &res)
+	r.Status.FinishedAt = &done
+	switch {
+	case runErr != nil:
+		r.Status.Phase, r.Status.Message = "Failed", runErr.Error()
+	case measured < int64(r.Spec.DurationSeconds):
+		r.Status.Phase = "Stopped"
+		r.Status.Message = fmt.Sprintf("stopped after %ds of %ds: the results cover those", measured, r.Spec.DurationSeconds)
+	default:
+		r.Status.Phase, r.Status.Message = "Succeeded", ""
 	}
-	r.Status = res
+	r.Status.Partial = measured < int64(r.Spec.DurationSeconds)
+	if runErr == nil {
+		rt.Judge(r.Spec, &r.Status)
+	}
 	if err := l.save(name, r); err != nil {
 		klog.Errorf("latency test %s: %v", name, err)
+	}
+}
+
+// publish puts the tallies so far into the test's status.
+func (l *latencyTests) publish(r *latencyRecord, measured int64) {
+	res := rt.Results(r.Tallies)
+	res.Phase, res.Message = r.Status.Phase, r.Status.Message
+	res.StartedAt, res.FinishedAt, res.Kernel = r.Status.StartedAt, r.Status.FinishedAt, r.Status.Kernel
+	res.MeasuredSeconds = measured
+	r.Status = res
+}
+
+// stop ends a running test early, keeping its results; a test not yet
+// started is stopped before it measures anything.
+func (l *latencyTests) stop(name string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if cancel := l.cancel[name]; cancel != nil {
+		cancel()
 	}
 }
 
@@ -179,6 +249,7 @@ type latencyStorage struct{ l *latencyTests }
 
 var (
 	_ rest.Creater         = latencyStorage{}
+	_ rest.Updater         = latencyStorage{}
 	_ rest.GracefulDeleter = latencyStorage{}
 )
 
@@ -251,6 +322,45 @@ func (s latencyStorage) Create(_ context.Context, obj runtime.Object, _ rest.Val
 	return s.object(t.Name)
 }
 
+// Update stops a test, the one change a test takes: spec.stop.
+func (s latencyStorage) Update(ctx context.Context, name string, objInfo rest.UpdatedObjectInfo,
+	_ rest.ValidateObjectFunc, _ rest.ValidateObjectUpdateFunc, _ bool, _ *metav1.UpdateOptions) (runtime.Object, bool, error) {
+	current, err := s.object(name)
+	if err != nil {
+		return nil, false, err
+	}
+	updated, err := objInfo.UpdatedObject(ctx, current)
+	if err != nil {
+		return nil, false, err
+	}
+	spec := updated.(*node.LatencyTest).Spec
+	want := current.Spec
+	want.Stop = spec.Stop
+	if rt.Defaults(spec) != want {
+		return nil, false, apierrors.NewBadRequest("a latency test changes only spec.stop: make a new test to measure otherwise")
+	}
+	if !spec.Stop || current.Spec.Stop {
+		obj, err := s.object(name)
+		return obj, false, err
+	}
+	s.l.mu.Lock()
+	r, err := s.l.load(name)
+	if err == nil {
+		r.Spec.Stop = true
+		if r.Status.Phase == "Pending" {
+			r.Status.Phase, r.Status.Partial, r.Status.Message = "Stopped", true, "stopped before it started"
+		}
+		err = s.l.save(name, r)
+	}
+	s.l.mu.Unlock()
+	if err != nil {
+		return nil, false, apierrors.NewInternalError(err)
+	}
+	s.l.stop(name)
+	obj, err := s.object(name)
+	return obj, false, err
+}
+
 // Delete forgets a test, stopping it if it runs.
 func (s latencyStorage) Delete(_ context.Context, name string, _ rest.ValidateObjectFunc, _ *metav1.DeleteOptions) (runtime.Object, bool, error) {
 	obj, err := s.object(name)
@@ -291,7 +401,11 @@ func (latencyStorage) ConvertToTable(_ context.Context, obj runtime.Object, _ ru
 			if t.Spec.MaxLatencyMicroseconds > 0 {
 				limit = us(t.Spec.MaxLatencyMicroseconds)
 			}
-			return []any{t.Name, t.Status.Phase, strings.Join(cpus, ","), fmt.Sprintf("%ds", t.Spec.DurationSeconds),
+			duration := fmt.Sprintf("%ds", t.Spec.DurationSeconds)
+			if t.Status.MeasuredSeconds < int64(t.Spec.DurationSeconds) && t.Status.Phase != "Pending" {
+				duration = fmt.Sprintf("%ds of %ds", t.Status.MeasuredSeconds, t.Spec.DurationSeconds)
+			}
+			return []any{t.Name, t.Status.Phase, strings.Join(cpus, ","), duration,
 				us(t.Status.MaxMicroseconds), limit, us(t.Status.P99Microseconds), us(t.Status.P9999Microseconds), t.Status.Kernel, t.Status.Message}
 		}), nil
 }
