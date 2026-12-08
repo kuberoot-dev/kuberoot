@@ -159,8 +159,23 @@ var generators = map[string]func(roleContext) error{
 		if activeProfile != nil {
 			extra = activeProfile.Spec.Kubelet
 		}
+		// A strict CPU manager keeps one CPU in its shared pool (sharedcpu.go).
+		keeper, podDir, manifest := sharedCPUKeeper(extra, bundledSandboxImage())
+		if len(keeper) > 0 {
+			merged := map[string]any{}
+			for k, v := range extra {
+				merged[k] = v
+			}
+			for k, v := range keeper {
+				merged[k] = v
+			}
+			extra = merged
+		}
 		cfg, err := withDistroKubelet(cfg, extra)
 		if err != nil {
+			return err
+		}
+		if err := writeSharedCPUKeeper(podDir, manifest); err != nil {
 			return err
 		}
 		return writeFiles(map[string]string{filepath.Join(kubeDir, "kubelet.yaml"): cfg}, "/var/lib/kubelet")
