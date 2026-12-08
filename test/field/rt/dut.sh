@@ -88,7 +88,22 @@ pod_wait_done() { # pod_wait_done <name> <seconds>
 dut_repair() {
   local p=$1 out=$2 unit=kubelet
   case "$p" in
-    kuberoot|talos) return 1 ;;
+    kuberoot) return 1 ;;
+    talos)
+      # No shell and no API to remove a kubelet file: read what the node
+      # API (apid) can, the kernel's settings and the kubelet's own failure.
+      local t="talosctl --talosconfig $RT_GOLDEN/talos/config/talosconfig -e 127.0.0.1:15000 -n 10.79.0.11" k f
+      $t service kubelet > "$out/kubelet-failure.txt" 2>&1 || true
+      for k in osrelease:/proc/sys/kernel/osrelease version:/proc/sys/kernel/version cmdline:/proc/cmdline \
+               nohz_full:/sys/devices/system/cpu/nohz_full isolated:/sys/devices/system/cpu/isolated \
+               clocksource:/sys/devices/system/clocksource/clocksource0/current_clocksource \
+               sched_rt_runtime_us:/proc/sys/kernel/sched_rt_runtime_us timer_migration:/proc/sys/kernel/timer_migration \
+               watchdog:/proc/sys/kernel/watchdog; do
+        f=${k#*:}
+        printf '%s\t%s\n' "${k%%:*}" "$($t read "$f" 2>/dev/null | tr '\n' ' ' | sed 's/ *$//' || true)"
+      done > "$out/settings.tsv"
+      [ -s "$out/settings.tsv" ] && sed -i 's/\t$/\tunreadable/' "$out/settings.tsv"
+      return 1 ;;
     debian) unit=k3s ;;
     ubuntu) unit=snap.k8s.kubelet ;;
   esac

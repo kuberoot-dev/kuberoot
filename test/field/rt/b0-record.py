@@ -84,14 +84,19 @@ if p == 'talos':
         reasons.append('preempt=full not on the command line')
 elif 'PREEMPT_RT' not in version:
     reasons.append('kernel is not PREEMPT_RT')
-if not rtcheck.get('fifo80'):
+booted = not (out / 'boot-failure.txt').exists() or (out / 'manual-repair.txt').exists()
+if not booted:
+    # The cluster never came up: only the kernel's settings could be read,
+    # and the kubelet's settings, FIFO and cyclictest are not measured.
+    reasons = [r for r in reasons if not r.startswith('kubelet ')]
+if booted and not rtcheck.get('fifo80'):
     reasons.append(f"SCHED_FIFO refused in a Guaranteed pod: {rtcheck.get('fifo_error') or 'no rtcheck output'}")
 if (out / 'boot-failure.txt').exists():
     detail = (out / 'kubelet-failure.txt').read_text().strip().splitlines()[-1:] if (out / 'kubelet-failure.txt').exists() else []
     reasons.append('cluster did not come up after a reboot of the cloned node'
                    + (f" ({detail[0][-200:]})" if detail else '')
                    + ('; came up after removing the kubelet state files by hand over SSH' if (out / 'manual-repair.txt').exists() else '; no repair possible'))
-if not ct or not ct.get('all'):
+if booted and (not ct or not ct.get('all')):
     reasons.append('cyclictest produced no result')
 
 cpustat = load('cyclictest-cpustat-delta.json', {}) or {}
