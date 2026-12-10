@@ -1,24 +1,60 @@
 {
   "apiVersion": "v1",
   "kind": "Pod",
-  "metadata": {"name": "kr-rt-stand", "labels": {"app": "kr-rt-stand"}},
+  "metadata": {
+    "name": "kr-rt-stand",
+    "labels": {
+      "app": "kr-rt-stand"
+    }
+  },
   "spec": {
     "containers": [
       {
         "name": "tools",
         "image": "debian:trixie",
         "imagePullPolicy": "IfNotPresent",
-        "command": ["bash", "-c", "mkdir -p /work/tmp; test -x /work/podsetup.sh && /work/podsetup.sh > /work/podsetup.log 2>&1; exec sleep infinity"],
-        "env": [{"name": "TMPDIR", "value": "/work/tmp"}],
+        "command": [
+          "bash",
+          "-c",
+          "mkdir -p /work/tmp; test -x /work/podsetup.sh && /work/podsetup.sh > /work/podsetup.log 2>&1; while :; do sleep 3600 & wait; done"
+        ],
+        "env": [
+          {
+            "name": "TMPDIR",
+            "value": "/work/tmp"
+          }
+        ],
         "resources": {
-          "limits": {"cpu": "6", "memory": "14Gi", "devices.kubevirt.io/kvm": "1", "ephemeral-storage": "4Gi"},
-          "requests": {"cpu": "500m", "memory": "2Gi", "devices.kubevirt.io/kvm": "1", "ephemeral-storage": "50Mi"}
+          "limits": {
+            "cpu": "10",
+            "memory": "14Gi",
+            "devices.kubevirt.io/kvm": "1",
+            "ephemeral-storage": "4Gi"
+          },
+          "requests": {
+            "cpu": "10",
+            "memory": "14Gi",
+            "devices.kubevirt.io/kvm": "1",
+            "ephemeral-storage": "4Gi"
+          }
         },
-        "volumeMounts": [{"mountPath": "/work", "name": "work"}]
+        "volumeMounts": [
+          {
+            "mountPath": "/work",
+            "name": "work"
+          }
+        ]
       }
     ],
     "restartPolicy": "Always",
     "terminationGracePeriodSeconds": 30,
-    "volumes": [{"name": "work", "persistentVolumeClaim": {"claimName": "kr-rt-stand-work"}}]
+    "volumes": [
+      {
+        "name": "work",
+        "persistentVolumeClaim": {
+          "claimName": "kr-rt-stand-work"
+        }
+      }
+    ]
   }
 }

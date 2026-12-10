@@ -47,6 +47,7 @@ if ! dut_up "$p"; then
   until_ok 180 kc -n rt-field get serviceaccount default
 fi
 kc get nodes -o wide > "$out/nodes.txt"
+cp "$RUN/pinning.json" "$out/dut-pinning.json" 2>/dev/null || true
 kc describe nodes > "$out/node-describe.txt"
 node=$(kc get nodes -o jsonpath='{.items[0].metadata.name}')
 kc get --raw "/api/v1/nodes/$node/proxy/configz" > "$out/configz.json"

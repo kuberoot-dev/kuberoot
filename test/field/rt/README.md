@@ -10,6 +10,14 @@ repository (test-suites/rt.md, research/rt-scenarios.md).
 
 ## Stand
 
+- `pod.json`: a Guaranteed pod (requests = limits, 10 whole CPUs), so the
+  kubelet's static CPU manager gives it cores of its own and no CFS quota.
+  `lib.sh` pins the VMs on them (`pin_layout`, `pin_vcpus`): QEMU threads on
+  a housekeeping core, the DUT's vCPUs 2 and 3 alone on a physical core
+  each (sibling idle), vCPUs 0-1 on another core, the 2-vCPU plant's loop on
+  a core of its own. VMs run with `-overcommit cpu-pm=on`: a halted vCPU
+  keeps its core instead of letting the host idle it in C2.
+  `floor.sh` measures the stand's noise floor alone.
 - `podsetup.sh` (copied to `/work/podsetup.sh`; the pod runs it on start)
   installs QEMU, OVMF, asciinema, agg, rt-tests (cyclictest, hackbench),
   rtla, stress-ng, iperf3, fio, Go and kubectl. Package caches live on the
