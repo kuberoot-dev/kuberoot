@@ -90,6 +90,8 @@ func startServices(services []service, cfg bootConfig) {
 	_ = os.WriteFile("/sys/fs/cgroup/cgroup.subtree_control", controllers, 0o644)
 	_ = os.MkdirAll(serviceCgroups, 0o755)
 	_ = os.WriteFile(filepath.Join(serviceCgroups, "cgroup.subtree_control"), controllers, 0o644)
+	// The node's own work stays off the CPUs pods hold whole (nodecpus.go).
+	confineNodeWorkOnBoot()
 	ctx, cancel := context.WithCancel(context.Background())
 	genMu.Lock()
 	genCtx, genCancel = ctx, cancel
