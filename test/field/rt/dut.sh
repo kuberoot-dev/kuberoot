@@ -4,7 +4,9 @@ dut_up() { # dut_up <product>
   local p=$1
   RUN=$RT_ROOT/run/dut
   vm_stop "$RUN" 2>/dev/null || true
-  [ ! -d "$RUN" ] || mv "$RUN" "/work/trash/run-dut-$(date +%s)"
+  # The run directory is this harness's own scratch clone: removed, not
+  # kept, or the disk fills within a day of runs.
+  rm -rf "$RUN"
   clone "$RT_GOLDEN/$p" "$RUN"
   cp "$RT_GOLDEN/$p/kubeconfig" "$RUN/kubeconfig"
   default_ns "$RUN/kubeconfig"

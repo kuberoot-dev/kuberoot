@@ -281,7 +281,7 @@ result() {
 plant_up() {
   local d=$RT_ROOT/run/plant
   vm_stop "$d" 2>/dev/null || true
-  [ ! -d "$d" ] || mv "$d" "/work/trash/run-plant-$(date +%s)"
+  rm -rf "$d"
   clone "$RT_GOLDEN/null" "$d"
   # Fresh firmware variables: the null image's saved boot entry names the
   # disk at the null VM's PCI address, and the plant's differs. Without

@@ -13,7 +13,7 @@ export COLUMNS=110 LINES=30 TERM=xterm-256color PS1='$ '
 args=$(printf '%q ' "$@")
 asciinema rec --overwrite --cols 110 --rows 30 -q -c "bash '$script' $args; echo \$? > '$out/$name.exit'" "$out/$name.cast"
 python3 "$S/capture-render.py" "$out/$name.cast" > "$out/$name.timing.json"
-agg -q --font-size 16 --theme monokai --last-frame-duration 4 "$out/$name.retimed.cast" "$out/$name.gif"
+agg --font-size 16 --theme monokai --last-frame-duration 4 "$out/$name.retimed.cast" "$out/$name.gif" > /dev/null
 gifsicle -O3 --lossy=40 -b "$out/$name.gif" 2>/dev/null || true
 ls -la "$out/$name.gif" "$out/$name.txt"
 exit "$(cat "$out/$name.exit")"
