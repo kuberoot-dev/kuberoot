@@ -33,9 +33,12 @@ plant_up
 gssh plant 'ping -c 3 -W 1 10.79.0.11' || true
 before=$(pod_cpustat)
 log "$p: P1 at $rate Hz for $secs s"
-gssh plant "sudo /tmp/p1 plant --peer 10.79.0.11 --rate $rate --duration $secs --out /tmp/p1.json --trace /tmp/p1.csv" > "$out/p1.json"
+gssh plant "sudo taskset -c 1 /tmp/p1 plant --peer 10.79.0.11 --rate $rate --duration $secs --out /tmp/p1.json --trace /tmp/p1.csv" > "$out/p1.json"
 after=$(pod_cpustat)
 gssh plant 'cat /tmp/p1.csv' > "$out/p1-trace.csv"
+cp "$RUN/pinning.json" "$out/dut-pinning.json" 2>/dev/null || true
+cp "$RT_ROOT/run/plant/pinning.json" "$out/plant-pinning.json" 2>/dev/null || true
+cp "$RT_ROOT/pinning.txt" "$out/pinning.txt" 2>/dev/null || true
 gssh plant 'uname -r; cat /proc/cmdline' > "$out/plant-kernel.txt"
 kc -n rt-field logs p1-ctl > "$out/p1-ctl.log" || true
 kc -n rt-field delete pod p1-ctl --wait=true >/dev/null

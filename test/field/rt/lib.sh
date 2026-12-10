@@ -62,7 +62,7 @@ vm_start() {
   local smp=4 mem=6144 mac=01
   case "$role" in
     dut) ;;
-    plant) smp=1; mem=1024; mac=02 ;;
+    plant) smp=2; mem=1024; mac=02 ;;
     null) mac=03 ;;
     *) echo "unknown role $role" >&2; return 1 ;;
   esac
@@ -84,15 +84,96 @@ vm_start() {
   local l2=()
   [ "$role" = null ] || l2=(-netdev "socket,id=l2,mcast=$RT_L2,localaddr=127.0.0.1" -device "virtio-net-pci,netdev=l2,mac=52:54:00:79:01:$mac")
   echo "=== boot $(date -u +%FT%TZ) role=$role" >> "$d/serial.log"
-  qemu-system-x86_64 -name "rt-$role" -enable-kvm -cpu host -smp "$smp" -m "$mem" -machine q35 \
+  # Every QEMU thread starts on the stand's housekeeping core (threads made
+  # later, such as I/O workers, inherit it); pin_vcpus then moves the vCPU
+  # threads to their own cores.
+  local launch=(qemu-system-x86_64)
+  [ "${RT_PIN:-1}" = 0 ] || { pin_layout; launch=(taskset -c "$PIN_HK" qemu-system-x86_64); }
+  # With cpu-pm=on a guest's HLT/MWAIT stays in the guest: a halted vCPU
+  # keeps its (dedicated) core instead of letting the host put it into
+  # C2 (800 µs exit latency on this host), which made millisecond wake-ups
+  # on idle vCPUs. Applies to every product alike (RT_CPU_PM=0 turns it off).
+  local pm=()
+  [ "${RT_CPU_PM:-1}" = 0 ] || pm=(-overcommit cpu-pm=on)
+  "${launch[@]}" -name "rt-$role" -enable-kvm -cpu host -smp "$smp" -m "$mem" -machine q35 \
     -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE" -drive "if=pflash,format=raw,file=$d/vars.fd" \
     "${drives[@]}" \
     -netdev "user,id=mgmt,$fwd" -device "virtio-net-pci,netdev=mgmt,mac=52:54:00:79:00:$mac" \
     "${l2[@]}" \
     -qmp "unix:$d/qmp.sock,server=on,wait=off" \
     -chardev "file,id=ser,path=$d/serial.log,append=on" -serial chardev:ser \
-    -display none -daemonize -pidfile "$d/pid" "$@"
+    -display none -daemonize -pidfile "$d/pid" "${pm[@]}" "$@"
   date -u +%FT%TZ > "$d/boot-start.txt"
+  [ "${RT_PIN:-1}" = 0 ] || pin_vcpus "$role" "$d"
+}
+
+# pin_layout: the stand pod is Guaranteed with whole CPUs, so its cpuset is
+# its own. Group the cpuset into physical cores (SMT siblings) and give:
+#   core 0: housekeeping (QEMU main and I/O threads, the pod's tools) and
+#           the plant's vCPU 0 on the sibling;
+#   core 1: DUT/null vCPUs 0 and 1 (one per sibling);
+#   core 2: DUT/null vCPU 2, its sibling left idle;
+#   core 3: DUT/null vCPU 3, its sibling left idle;
+#   core 4: the plant's vCPU 1 (its control loop), sibling idle.
+# Needs five cores (ten CPUs); written to $RT_ROOT/pinning.txt.
+pin_layout() {
+  [ -z "${PIN_HK:-}" ] || return 0
+  local cores
+  mapfile -t cores < <(python3 - <<'PY'
+import pathlib
+def parse(s):
+    out = []
+    for part in s.strip().split(','):
+        if '-' in part:
+            a, b = part.split('-'); out += range(int(a), int(b) + 1)
+        elif part:
+            out.append(int(part))
+    return out
+mine = set(parse(pathlib.Path('/sys/fs/cgroup/cpuset.cpus.effective').read_text()))
+seen, cores = set(), []
+for c in sorted(mine):
+    if c in seen:
+        continue
+    sib = [x for x in parse(pathlib.Path(f'/sys/devices/system/cpu/cpu{c}/topology/thread_siblings_list').read_text()) if x in mine]
+    seen.update(sib)
+    cores.append(' '.join(map(str, sib)))
+print('\n'.join(cores))
+PY
+)
+  [ ${#cores[@]} -ge 5 ] || { echo "pinning needs 5 whole cores, the pod has: ${cores[*]}" >&2; return 1; }
+  local c0=(${cores[0]}) c1=(${cores[1]}) c2=(${cores[2]}) c3=(${cores[3]}) c4=(${cores[4]})
+  PIN_HK=${c0[0]}
+  PIN_PLANT0=${c0[1]:-${c0[0]}}
+  PIN_DUT0=${c1[0]}; PIN_DUT1=${c1[1]:-${c1[0]}}
+  PIN_DUT2=${c2[0]}; PIN_DUT3=${c3[0]}; PIN_PLANT1=${c4[0]}
+  PIN_IDLE="${c2[1]:-} ${c3[1]:-} ${c4[1]:-}"
+  printf 'cores: %s\nhousekeeping %s; plant vCPU0 %s, vCPU1 %s; DUT vCPU0 %s, vCPU1 %s, vCPU2 %s, vCPU3 %s; idle siblings %s\n' \
+    "$(printf '[%s] ' "${cores[@]}")" "$PIN_HK" "$PIN_PLANT0" "$PIN_PLANT1" "$PIN_DUT0" "$PIN_DUT1" "$PIN_DUT2" "$PIN_DUT3" "$PIN_IDLE" > "$RT_ROOT/pinning.txt"
+  # The pod's own shells and tools stay on the housekeeping core too.
+  taskset -pc "$PIN_HK" $$ >/dev/null
+}
+
+# pin_vcpus <role> <dir>: each vCPU thread (from QMP query-cpus-fast) to its
+# CPU; the result goes to <dir>/pinning.json.
+pin_vcpus() {
+  local role=$1 d=$2 map
+  case "$role" in
+    plant) map="$PIN_PLANT0 $PIN_PLANT1" ;;
+    *) map="$PIN_DUT0 $PIN_DUT1 $PIN_DUT2 $PIN_DUT3" ;;
+  esac
+  for _ in $(seq 1 50); do [ -S "$d/qmp.sock" ] && break; sleep 0.2; done
+  python3 "$RT_SCRIPTS/qmp.py" "$d/qmp.sock" query-cpus-fast > "$d/cpus.json"
+  python3 - "$d/cpus.json" $map > "$d/pinning.json" <<'PY'
+import json, os, sys
+cpus = json.load(open(sys.argv[1]))['return']
+want = [int(x) for x in sys.argv[2:]]
+out = []
+for c in cpus:
+    i, tid = c['cpu-index'], c['thread-id']
+    os.sched_setaffinity(tid, {want[i]})
+    out.append({'vcpu': i, 'thread': tid, 'host_cpu': want[i], 'affinity': sorted(os.sched_getaffinity(tid))})
+print(json.dumps(out))
+PY
 }
 
 # vm_stop <dir>: stops the QEMU of a run directory: the pid in its pidfile
@@ -165,6 +246,8 @@ noise_probe() {
   gssh null "sudo cyclictest --mlockall --policy=fifo --priority=95 --interval=1000 --threads -a 2,3 --mainaffinity=0 --duration=${secs}s --histogram=10000 --quiet --json=/tmp/ct.json >/dev/null && cat /tmp/ct.json" > "$out/cyclictest.json" 2>"$out/cyclictest.err" || true
   after=$(pod_cpustat)
   gssh null 'uname -r; cat /proc/cmdline' > "$out/null-kernel.txt" 2>&1 || true
+  cp "$d/pinning.json" "$out/null-pinning.json" 2>/dev/null || true
+  cp "$RT_ROOT/pinning.txt" "$out/pinning.txt" 2>/dev/null || true
   vm_stop "$d"
   cpustat_delta "$before" "$after" > "$out/cpustat-delta.json"
 }
@@ -212,3 +295,9 @@ YAML
   gscp plant "$RT_ROOT/bin/p1" /tmp/p1
 }
 plant_down() { vm_stop "$RT_ROOT/run/plant"; }
+
+# Inside the stand pod, whatever sources this file runs on the housekeeping
+# core from the start (RT_PIN=0 turns pinning off).
+if [ "${RT_PIN:-1}" != 0 ] && [ -r /sys/fs/cgroup/cpuset.cpus.effective ] && [ -d "$RT_ROOT" ]; then
+  pin_layout || true
+fi
