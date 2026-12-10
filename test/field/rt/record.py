@@ -10,7 +10,7 @@ import json, pathlib, sys
 
 test, lane, rnd, ok, reason, out = sys.argv[1:7]
 rec = {'test_id': test, 'product': lane, 'round': int(rnd), 'artifacts': out,
-       'lane': 'vendor-default' if lane.endswith('-doc') else ('kuberoot' if lane == 'kuberoot' else 'equalised')}
+       'lane': 'vendor-default' if lane.endswith('-doc') else ('kuberoot' if lane.startswith('kuberoot') else 'equalised')}
 for kv in sys.argv[7:]:
     k, _, v = kv.partition('=')
     if v.startswith('@'):

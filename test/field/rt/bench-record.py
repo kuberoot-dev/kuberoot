@@ -70,7 +70,7 @@ def irq_delta(t):
 
 
 product = load('product.json', {}) or {}
-rec = {'test_id': test, 'label': label, 'product': lane, 'lane': 'vendor-default' if lane.endswith('-doc') else ('kuberoot' if lane == 'kuberoot' else 'equalised'),
+rec = {'test_id': test, 'label': label, 'product': lane, 'lane': 'vendor-default' if lane.endswith('-doc') else ('kuberoot' if lane.startswith('kuberoot') else 'equalised'),
        'os': product.get('os'), 'kernel': product.get('kernel'), 'kubernetes_version': product.get('kubernetes_version'),
        'round': rnd, 'order': order, 'vcpu': 4, 'ram_mib': 6144, 'artifacts': str(out),
        'manual_repair': (out / 'manual-repair.txt').read_text().strip() if (out / 'manual-repair.txt').exists() else None,

@@ -26,12 +26,12 @@ exec > >(tee -a "$out/run.log") 2>&1
 vm_stop_all
 trap 'vm_stop_all' EXIT
 rec() { python3 "$RT_SCRIPTS/record.py" "$1" "$p" "$round" "$2" "$3" "$out" "${@:4}"; }
-nk() { kubectl --kubeconfig "$RT_GOLDEN/kuberoot/trust/admin.kubeconfig" --server https://127.0.0.1:15000 --request-timeout=20s "$@"; }
+nk() { kubectl --kubeconfig "$RT_GOLDEN/$p/trust/admin.kubeconfig" --server https://127.0.0.1:15000 --request-timeout=20s "$@"; }
 tc() { talosctl --talosconfig "$RT_GOLDEN/$p/config/talosconfig" -e 127.0.0.1:15000 -n 10.79.0.11 "$@"; }
 # node_alive: the node's own management path answers.
 node_alive() {
   case "$p" in
-    kuberoot) nk get osconfigs >/dev/null 2>&1 ;;
+    kuberoot*) nk get osconfigs >/dev/null 2>&1 ;;
     talos*) tc version >/dev/null 2>&1 ;;
     *) gssh dut true >/dev/null 2>&1 ;;
   esac
@@ -234,7 +234,7 @@ rec RT7 "$ok" "${why:--}" loop_faults_min_maj="\"$f0 -> $f1\"" loop_phase="\"$lo
 
 # --- RT9 and RT-B6/RT-B7 -----------------------------------------------------
 log "$p: RT9 deadline"
-if [ "$p" = kuberoot ]; then
+if [[ $p == kuberoot* ]]; then
   dl() { # dl <name> <qos g|b> <annotation value>
     local res='requests: {cpu: "1", memory: 128Mi}
       limits: {cpu: "1", memory: 128Mi}'
@@ -279,7 +279,7 @@ kind: LatencyTest
 metadata: {name: rtb7}
 spec: {durationSeconds: 300}
 YAML
-  until_ok 900 sh -c "[ \"\$(kubectl --kubeconfig $RT_GOLDEN/kuberoot/trust/admin.kubeconfig --server https://127.0.0.1:15000 get latencytest rtb7 -o jsonpath='{.status.phase}')\" = Succeeded ] || [ \"\$(kubectl --kubeconfig $RT_GOLDEN/kuberoot/trust/admin.kubeconfig --server https://127.0.0.1:15000 get latencytest rtb7 -o jsonpath='{.status.phase}')\" = Failed ]"
+  until_ok 900 sh -c "[ \"\$(kubectl --kubeconfig $RT_GOLDEN/$p/trust/admin.kubeconfig --server https://127.0.0.1:15000 get latencytest rtb7 -o jsonpath='{.status.phase}')\" = Succeeded ] || [ \"\$(kubectl --kubeconfig $RT_GOLDEN/$p/trust/admin.kubeconfig --server https://127.0.0.1:15000 get latencytest rtb7 -o jsonpath='{.status.phase}')\" = Failed ]"
   nk get latencytest rtb7 -o json > "$out/RT-B7-latencytest.json"
   probe_pod ct 1 /bin/sh -c "c=\$(awk '/Cpus_allowed_list/{print \$2}' /proc/self/status); cyclictest --mlockall --policy=fifo --priority=95 --interval=1000 --threads -a \$c --mainaffinity=\$c --duration=300s --histogram=10000 --quiet --json=/tmp/ct.json >/dev/null 2>&1; echo '#JSON'; cat /tmp/ct.json"
   pod_wait_done ct 900 >/dev/null

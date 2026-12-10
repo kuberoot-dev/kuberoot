@@ -91,7 +91,7 @@ pod_wait_done() { # pod_wait_done <name> <seconds>
 dut_repair() {
   local p=$1 out=$2 unit=kubelet
   case "$p" in
-    kuberoot) return 1 ;;
+    kuberoot*) return 1 ;;
     talos|talos-doc)
       # No shell and no API to remove a kubelet file: read what the node
       # API (apid) can, the kernel's settings and the kubelet's own failure.
