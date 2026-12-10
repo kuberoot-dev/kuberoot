@@ -12,7 +12,23 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 require_stand
 p=${1:?product}
-case "$p" in
+# <product>-doc is the vendor-documented lane of a product (LANE=doc in
+# products/common.sh), with the kernel arguments its vendor documents.
+base=${p%-doc}; lane=eq; kargs=$RT_KARGS
+if [ "$base" != "$p" ]; then
+  lane=doc
+  case "$base" in
+    # Canonical Kubernetes EPA how-to: isolcpus with managed_irq and domain,
+    # nohz_full, rcu_nocbs, kthread_cpus and irqaffinity.
+    ubuntu) kargs="isolcpus=managed_irq,domain,2-3 nohz_full=2-3 rcu_nocbs=2-3 kthread_cpus=0-1 irqaffinity=0-1" ;;
+    # Red Hat: the tuned realtime profile sets the arguments itself.
+    centos) kargs="" ;;
+    # No Debian or k3s real-time guide: the kernel's CPU isolation guide,
+    # the same arguments as the equalised lane.
+    debian) kargs=$RT_KARGS ;;
+  esac
+fi
+case "$base" in
   null) image=debian-13-genericcloud-amd64.qcow2; role=null ;;
   debian) image=debian-13-genericcloud-amd64.qcow2; role=dut ;;
   ubuntu) image=ubuntu-26.04-server-cloudimg-amd64.img; role=dut ;;
@@ -63,15 +79,15 @@ SEED=$d/seed.iso vm_start "$role" "$d"
 until_ok 600 gssh "$role" true || { echo "$p: no SSH after 600s" >&2; exit 1; }
 gssh "$role" 'sudo cloud-init status --wait >/dev/null 2>&1 || true'
 gscp "$role" "$RT_SCRIPTS/products/common.sh" /tmp/common.sh
-gscp "$role" "$RT_SCRIPTS/products/$p.sh" /tmp/product.sh
-gssh "$role" "sudo RT_KARGS='$RT_KARGS' bash /tmp/product.sh install" 2>&1 | tee "$d/install.log"
+gscp "$role" "$RT_SCRIPTS/products/$base.sh" /tmp/product.sh
+gssh "$role" "sudo LANE=$lane RT_KARGS='$kargs' bash /tmp/product.sh install" 2>&1 | tee "$d/install.log"
 log "$p: reboot into the real-time kernel"
 gssh "$role" 'sudo systemctl reboot' || true
 sleep 20
 until_ok 600 gssh "$role" true || { echo "$p: no SSH after reboot" >&2; exit 1; }
 gscp "$role" "$RT_SCRIPTS/products/common.sh" /tmp/common.sh
-gscp "$role" "$RT_SCRIPTS/products/$p.sh" /tmp/product.sh
-gssh "$role" "sudo RT_KARGS='$RT_KARGS' bash /tmp/product.sh after-reboot" 2>&1 | tee "$d/after-reboot.log"
+gscp "$role" "$RT_SCRIPTS/products/$base.sh" /tmp/product.sh
+gssh "$role" "sudo LANE=$lane RT_KARGS='$kargs' bash /tmp/product.sh after-reboot" 2>&1 | tee "$d/after-reboot.log"
 gssh "$role" 'uname -a; cat /proc/cmdline' | tee "$d/kernel.txt"
 # The product script leaves the admin kubeconfig (server rewritten to the
 # forwarded 127.0.0.1:16443) and its versions in the field user's home.

@@ -3,18 +3,20 @@
 
   registry.py <catalog.json> [port]
 
-catalog.json maps "repository:tag" to an OCI layout directory. Guests reach
+catalog.json maps "repository:tag" to an OCI layout directory; it is
+reread on every request. Guests reach
 it at 10.0.2.2:<port> through QEMU user networking, so runs pull nothing
 from the internet. Every request is logged to stderr.
 """
 import http.server, json, pathlib, sys, urllib.parse
 
-catalog = json.loads(pathlib.Path(sys.argv[1]).read_text())
+catalog_path = pathlib.Path(sys.argv[1])
 port = int(sys.argv[2]) if len(sys.argv) > 2 else 5000
 
 
 def layouts():
-    for name, path in catalog.items():
+    # Reread on every request: images are added while the registry runs.
+    for name, path in json.loads(catalog_path.read_text()).items():
         repo, tag = name.rsplit(':', 1)
         root = pathlib.Path(path)
         desc = json.loads((root / 'index.json').read_text())['manifests'][0]

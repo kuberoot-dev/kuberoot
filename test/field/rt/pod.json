@@ -16,7 +16,7 @@
         "command": [
           "bash",
           "-c",
-          "mkdir -p /work/tmp; test -x /work/podsetup.sh && /work/podsetup.sh > /work/podsetup.log 2>&1; while :; do sleep 3600 & wait; done"
+          "mkdir -p /work/tmp; test -x /work/podsetup.sh && /work/podsetup.sh > /work/podsetup.log 2>&1; if test -d /work/field-rt/scripts; then cd /work/field-rt && mkdir -p logs && (taskset -c 1,49 python3 scripts/registry.py probe/catalog.json 5000 >> logs/registry.log 2>&1 &) && (scripts/queue-run.sh >> logs/queue-run.log 2>&1 &); fi; while :; do sleep 3600 & wait; done"
         ],
         "env": [
           {

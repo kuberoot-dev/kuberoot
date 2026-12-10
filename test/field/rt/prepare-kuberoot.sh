@@ -9,7 +9,10 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 require_stand
 img=${KUBEROOT_IMAGE:-/work/images/kuberoot-rt}
-d=$RT_ROOT/prep/kuberoot
+# KUBEROOT_LANE names the golden image (default kuberoot), so a second
+# build can stand beside the one the rounds use.
+lane=${KUBEROOT_LANE:-kuberoot}
+d=$RT_ROOT/prep/$lane
 vm_stop "$d" 2>/dev/null || true
 [ ! -d "$d" ] || mv "$d" "/work/trash/prep-kuberoot-$(date +%s)"
 mkdir -p "$d"
@@ -69,7 +72,7 @@ python3 -c 'import json,sys; print(json.dumps({"product":"kuberoot","os":"kubero
 python3 "$RT_SCRIPTS/qmp.py" "$d/qmp.sock" system_powerdown >/dev/null || true
 for _ in $(seq 1 30); do kill -0 "$(cat "$d/pid")" 2>/dev/null || break; sleep 2; done
 vm_stop "$d"
-g=$RT_GOLDEN/kuberoot
+g=$RT_GOLDEN/$lane
 [ ! -d "$g" ] || mv "$g" "/work/trash/golden-kuberoot-$(date +%s)"
 mkdir -p "$g"
 mv "$d/disk.raw" "$g/disk.raw"

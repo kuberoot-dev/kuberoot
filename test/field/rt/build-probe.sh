@@ -24,6 +24,8 @@ cp "$(command -v busybox)" "$r/bin/busybox"
 for a in $(busybox --list); do [ "$a" = busybox ] || ln -s busybox "$r/bin/$a"; done
 install -m 0755 "$F/bin/cyclictest-$rt" "$r/usr/bin/cyclictest"
 install -m 0755 "$F/bin/p1" "$F/bin/rtcheck" "$r/usr/bin/"
+# Load tools (build-tools.sh), from image v2 on.
+for b in stress-ng hackbench fio iperf3 ptp4l sv61850 ecat_master; do [ ! -x "$F/bin/$b" ] || install -m 0755 "$F/bin/$b" "$r/usr/bin/"; done
 python3 "$S/probe-image.py" "$r" "$F/probe/layout-$tag" /usr/bin/rtcheck > "$F/probe/digest-$tag"
 python3 - "$F/probe/catalog.json" "rt-probe:$tag" "$F/probe/layout-$tag" <<'PY'
 import json,pathlib,sys

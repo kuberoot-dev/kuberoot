@@ -10,6 +10,14 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <stdint.h>
+#include <sys/syscall.h>
+
+// sched_setattr has no glibc wrapper.
+struct dl_attr { uint32_t size, policy; uint64_t flags; int32_t nice; uint32_t prio; uint64_t runtime, deadline, period; };
+#ifndef SCHED_DEADLINE
+#define SCHED_DEADLINE 6
+#endif
 
 static void file(const char *key, const char *path, int comma) {
 	char buf[512] = "";
@@ -36,6 +44,15 @@ int main(int argc, char **argv) {
 	file("cpu_rt_max", "/sys/fs/cgroup/cpu.rt.max", 0);
 	printf("}\n");
 	fflush(stdout);
-	if (argc > 1 && !strcmp(argv[1], "--sleep")) for (;;) pause();
+	// --deadline: can a task here take SCHED_DEADLINE (200 us every 1 ms)?
+	if (argc > 1 && !strcmp(argv[1], "--deadline")) {
+		struct sched_param z = { 0 };
+		sched_setscheduler(0, SCHED_OTHER, &z);
+		struct dl_attr a = { sizeof a, SCHED_DEADLINE, 0, 0, 0, 200000, 1000000, 1000000 };
+		int r = syscall(SYS_sched_setattr, 0, &a, 0);
+		printf("{\"deadline\":%s,\"deadline_error\":\"%s\"}\n", r ? "false" : "true", r ? strerror(errno) : "");
+		fflush(stdout);
+	}
+	if (argc > 1 && (!strcmp(argv[1], "--sleep") || (argc > 2 && !strcmp(argv[2], "--sleep")))) for (;;) pause();
 	return 0;
 }

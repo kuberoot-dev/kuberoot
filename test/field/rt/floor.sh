@@ -48,3 +48,16 @@ PY
 python3 "$RT_SCRIPTS/ct-summary.py" "$out/cyclictest.json" | tee "$out/cyclictest-summary.json"
 cat "$out/cpustat-delta.json"
 tail -4 "$out/osnoise.txt"
+# One results line per floor: the round it belongs to (second argument).
+python3 - "$out" "${2:-0}" <<'PY'
+import json, pathlib, sys
+out, rnd = pathlib.Path(sys.argv[1]), int(sys.argv[2])
+ct = json.loads((out / 'cyclictest-summary.json').read_text()) if (out / 'cyclictest-summary.json').exists() else None
+cs = json.loads((out / 'cpustat-delta.json').read_text()) if (out / 'cpustat-delta.json').exists() else {}
+rec = {'test_id': 'FLOOR', 'product': 'null', 'round': rnd, 'cyclictest': ct, 'samples': ((ct or {}).get('all') or {}).get('samples'),
+       'osnoise': (out / 'osnoise.txt').read_text()[-1200:] if (out / 'osnoise.txt').exists() else None,
+       'host_noise': {'pod_cpu_stat_delta': cs}, 'quota_throttled': cs.get('nr_throttled', 0) > 0, 'artifacts': str(out),
+       'pass': ct is not None, 'reason': None if ct else 'no cyclictest result'}
+with open('/work/field-rt/results/rt.jsonl', 'a') as f:
+    f.write(json.dumps(rec, sort_keys=True) + '\n')
+PY

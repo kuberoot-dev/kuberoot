@@ -45,8 +45,9 @@ scripts/build-initramfs.sh amd64
 scripts/build-bundle.sh amd64
 go build -o /work/bin/mkimage ./cmd/mkimage
 echo "$version" > "$B/out/amd64/VERSION"
-mkdir -p /work/images/kuberoot-rt
-for f in vmlinuz.efi initrd.cpio rootfs.squashfs systemd-boot.efi VERSION kernel.config; do cp "$B/out/amd64/$f" /work/images/kuberoot-rt/; done
-test ! -f "$B/out/amd64/kernel.args" || cp "$B/out/amd64/kernel.args" /work/images/kuberoot-rt/
-(cd /work/images/kuberoot-rt && sha256sum vmlinuz.efi initrd.cpio rootfs.squashfs systemd-boot.efi > SHA256SUMS)
+IMG=${KUBEROOT_IMAGE_DIR:-/work/images/kuberoot-rt}
+mkdir -p "$IMG"
+for f in vmlinuz.efi initrd.cpio rootfs.squashfs systemd-boot.efi VERSION kernel.config; do cp "$B/out/amd64/$f" "$IMG/"; done
+test ! -f "$B/out/amd64/kernel.args" || cp "$B/out/amd64/kernel.args" "$IMG/"
+(cd "$IMG" && sha256sum vmlinuz.efi initrd.cpio rootfs.squashfs systemd-boot.efi > SHA256SUMS)
 echo "built kuberoot rt $version"

@@ -1,7 +1,7 @@
 // P1: a cart-pole (inverted pendulum) closed over UDP.
 //
 //   p1 plant --peer IP [--port 9000] [--rate 1000] [--duration 600]
-//            [--watchdog-ms 20] [--out result.json] [--trace trace.csv]
+//            [--watchdog-ms 20] [--out result.json] [--trace trace.csv] [--show]
 //   p1 ctl   [--port 9000] [--prio 80]
 //
 // The plant integrates the cart-pole (Barto, Sutton and Anderson's
@@ -86,6 +86,10 @@ static int plant(int argc, char **argv) {
 	double noise = atof(arg(argc, argv, "--noise", "0.5"));
 	const char *out = arg(argc, argv, "--out", NULL);
 	const char *trace = arg(argc, argv, "--trace", NULL);
+	// --show: a live line on stderr, 5 times a second: the pole's angle on
+	// a bar, late answers, falls and the watchdog.
+	int show = 0;
+	for (int i = 2; i < argc; i++) if (!strcmp(argv[i], "--show")) show = 1;
 	if (!peer || rate <= 0) { fprintf(stderr, "plant: --peer required\n"); return 2; }
 	char why[256] = "";
 	int rt_ok = realtime(80, why, sizeof why) == 0;
@@ -148,6 +152,16 @@ static int plant(int argc, char **argv) {
 			falls++;
 			s[0] = s[1] = s[3] = 0; s[2] = 0.02; force = 0;
 		}
+		if (show && n % (rate / 5 ? rate / 5 : 1) == 0) {
+			char bar[42]; memset(bar, '-', 41); bar[41] = 0; bar[20] = '|';
+			int pos = 20 + (int)lround(s[2] / fall_rad * 20);
+			if (pos < 0) pos = 0;
+			if (pos > 40) pos = 40;
+			bar[pos] = 'O';
+			fprintf(stderr, "\r t=%6.1fs  angle %+6.3f rad [%s]  late %-6llu falls %-3llu %s ", (double)n / rate, s[2], bar,
+				(unsigned long long)late, (unsigned long long)falls, tripped ? "WATCHDOG: force off" : "                   ");
+			fflush(stderr);
+		}
 		if (tr && n % (rate / 100 ? rate / 100 : 1) == 0)
 			fprintf(tr, "%.3f,%.5f,%.4f,%.3f,%llu,%llu,%d\n", (double)n / rate, s[2], s[0], applied,
 				(unsigned long long)late, (unsigned long long)falls, tripped);
@@ -179,13 +193,17 @@ static int ctl(int argc, char **argv) {
 	int port = atoi(arg(argc, argv, "--port", "9000"));
 	int prio = atoi(arg(argc, argv, "--prio", "80"));
 	char why[256] = "";
-	if (realtime(prio, why, sizeof why)) { fprintf(stderr, "p1 ctl: %s\n", why); if (!getenv("P1_ALLOW_NON_RT")) return 1; }
+	// --prio 0 keeps the scheduling policy the process was given (a
+	// deadline pod's SCHED_DEADLINE reservation) and only locks memory.
+	if (prio == 0) {
+		if (mlockall(MCL_CURRENT | MCL_FUTURE)) { fprintf(stderr, "p1 ctl: mlockall: %s\n", strerror(errno)); return 1; }
+	} else if (realtime(prio, why, sizeof why)) { fprintf(stderr, "p1 ctl: %s\n", why); if (!getenv("P1_ALLOW_NON_RT")) return 1; }
 	cpu_set_t cs; sched_getaffinity(0, sizeof cs, &cs);
 	char cpus[256] = ""; for (int i = 0; i < CPU_SETSIZE; i++) if (CPU_ISSET(i, &cs)) snprintf(cpus + strlen(cpus), sizeof cpus - strlen(cpus), "%d,", i);
 	int fd = socket(AF_INET, SOCK_DGRAM, 0);
 	struct sockaddr_in me = { .sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = INADDR_ANY };
 	if (bind(fd, (void *)&me, sizeof me)) { perror("bind"); return 1; }
-	printf("p1 ctl: SCHED_FIFO %d, cpus %s port %d\n", prio, cpus, port); fflush(stdout);
+	printf("p1 ctl: policy %d (FIFO prio %d), cpus %s port %d\n", sched_getscheduler(0), prio, cpus, port); fflush(stdout);
 	// LQR gains for the linearised cart-pole at 1 kHz (Q = diag(1,1,100,10), R = 0.01).
 	const double K[4] = { -9.7417, -20.5302, -174.9511, -48.6977 };
 	uint64_t frames = 0, last = now_ns();

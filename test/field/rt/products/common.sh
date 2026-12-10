@@ -40,6 +40,23 @@ kernel.timer_migration = 0
 kernel.watchdog = 0
 CONF
 }
+# LANE=doc: the vendor-documented real-time setup instead of kuberoot's
+# equalised one. The kubelet gets the static CPU manager with CPUs 0-1
+# reserved and the best-effort topology manager, as the vendors' CPU
+# pinning guides (Canonical's EPA how-to, Rancher/SUSE's CPU pinning, Red
+# Hat's) configure it; the memory manager stays at its default (None) and
+# no sysctls are added. Kernel arguments come from prepare-linux.sh.
+if [ "${LANE:-eq}" = doc ]; then
+  kubelet_rt_yaml() {
+    cat <<'YAML'
+cpuManagerPolicy: static
+reservedSystemCPUs: "0-1"
+topologyManagerPolicy: best-effort
+YAML
+  }
+  KUBELET_RT_FLAGS=(cpu-manager-policy=static reserved-cpus=0-1 topology-manager-policy=best-effort)
+  rt_sysctls() { :; }
+fi
 # Background jobs kuberoot does not have: package timers and automatic
 # updates would otherwise run during measurements.
 quiet_timers() {
@@ -85,7 +102,7 @@ product_json() { # product_json <name> <k8s distribution> <k8s version>
   python3 - "$@" > $H/product.json <<'PY'
 import json, os, platform, sys
 osr = dict(l.rstrip('\n').split('=', 1) for l in open('/etc/os-release') if '=' in l)
-print(json.dumps({'product': sys.argv[1], 'os': osr.get('PRETTY_NAME', '').strip('"'), 'kernel': platform.release(),
+print(json.dumps({'product': sys.argv[1] + ('-doc' if os.environ.get('LANE') == 'doc' else ''), 'os': osr.get('PRETTY_NAME', '').strip('"'), 'kernel': platform.release(),
                   'kernel_version': platform.version(), 'kubernetes': sys.argv[2], 'kubernetes_version': sys.argv[3]}))
 PY
   chown field $H/product.json

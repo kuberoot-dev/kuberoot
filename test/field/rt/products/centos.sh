@@ -16,7 +16,16 @@ install)
   dnf install -y -q kernel-rt python3 tar
   rt=$(ls /boot/vmlinuz-*rt* | sort -V | tail -1)
   grubby --set-default "$rt"
-  grubby --update-kernel=ALL --args="$RT_KARGS"
+  if [ "${LANE:-eq}" = doc ]; then
+    # Red Hat's documented way: the tuned realtime profile isolates the
+    # CPUs (it sets isolcpus, nohz_full, rcu_nocbs and its own sysctls).
+    dnf install -y -q tuned tuned-profiles-realtime
+    echo 'isolated_cores=2-3' > /etc/tuned/realtime-variables.conf
+    systemctl enable --now tuned
+    tuned-adm profile realtime
+  else
+    grubby --update-kernel=ALL --args="$RT_KARGS"
+  fi
   rt_sysctls; quiet_timers
   setenforce 0 || true
   sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' /etc/selinux/config
@@ -84,8 +93,9 @@ YAML
   echo 'DEFAULTKERNEL=kernel-rt' > /etc/sysconfig/kernel
   rt=$(ls /boot/vmlinuz-*+rt | sort -V | tail -1)
   grubby --set-default "$rt"
-  grubby --update-kernel=ALL --args="$RT_KARGS"
+  [ "${LANE:-eq}" = doc ] || grubby --update-kernel=ALL --args="$RT_KARGS"
   grubby --default-kernel | grep -q '+rt' || { echo "default kernel is not kernel-rt: $(grubby --default-kernel)" >&2; exit 1; }
   rpm -qa 'kernel*' | sort
+  [ "${LANE:-eq}" != doc ] || { tuned-adm active; grubby --info DEFAULT | grep args; }
   product_json centos kubeadm "$v" ;;
 esac
