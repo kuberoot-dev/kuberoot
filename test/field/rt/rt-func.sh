@@ -171,7 +171,7 @@ rec RT2 "$ok" "$why" cpu_max="\"$cmax\"" nr_throttled="${thr:-null}"
 log "$p: RT5 NIC hot-plug"
 ob sh -c 'for i in /proc/irq/[0-9]*; do echo "$(basename $i) $(cat $i/smp_affinity_list) $(cat $i/effective_affinity_list 2>/dev/null)"; done' > "$out/RT5-irq-before.txt"
 python3 "$RT_SCRIPTS/qmp.py" "$RUN/qmp.sock" netdev_add '{"type":"user","id":"hotnet"}' > "$out/RT5-qmp.txt" 2>&1
-python3 "$RT_SCRIPTS/qmp.py" "$RUN/qmp.sock" device_add '{"driver":"virtio-net-pci","netdev":"hotnet","id":"hotnic"}' >> "$out/RT5-qmp.txt" 2>&1
+python3 "$RT_SCRIPTS/qmp.py" "$RUN/qmp.sock" device_add '{"driver":"virtio-net-pci","netdev":"hotnet","id":"hotnic","bus":"hp1"}' >> "$out/RT5-qmp.txt" 2>&1
 sleep 20
 ob sh -c 'for i in /proc/irq/[0-9]*; do echo "$(basename $i) $(cat $i/smp_affinity_list) $(cat $i/effective_affinity_list 2>/dev/null)"; done' > "$out/RT5-irq-after.txt"
 ob cat /proc/interrupts > "$out/RT5-interrupts.txt"

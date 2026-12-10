@@ -82,6 +82,13 @@ vm_start() {
   if [ "$role" = dut ]; then
     fwd="$fwd,hostfwd=tcp:127.0.0.1:16443-:6443,hostfwd=tcp:127.0.0.1:15000-:50000"
   fi
+  # An empty PCIe root port on the DUT, so a NIC can be hot-plugged into it
+  # (RT5); it comes after every device, so their addresses do not move.
+  local hp=()
+  # An explicit -device takes the next free slot before the -drive
+  # if=virtio disks do, which would move the disks and break the firmware's
+  # saved boot entry: the root port gets a fixed high slot instead.
+  [ "$role" != dut ] || hp=(-device pcie-root-port,id=hp1,chassis=1,bus=pcie.0,addr=0x1e)
   local l2=()
   [ "$role" = null ] || l2=(-netdev "socket,id=l2,mcast=$RT_L2,localaddr=127.0.0.1" -device "virtio-net-pci,netdev=l2,mac=52:54:00:79:01:$mac")
   echo "=== boot $(date -u +%FT%TZ) role=$role" >> "$d/serial.log"
@@ -100,7 +107,7 @@ vm_start() {
     -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE" -drive "if=pflash,format=raw,file=$d/vars.fd" \
     "${drives[@]}" \
     -netdev "user,id=mgmt,$fwd" -device "virtio-net-pci,netdev=mgmt,mac=52:54:00:79:00:$mac" \
-    "${l2[@]}" \
+    "${l2[@]}" "${hp[@]}" \
     -qmp "unix:$d/qmp.sock,server=on,wait=off" \
     -chardev "file,id=ser,path=$d/serial.log,append=on" -serial chardev:ser \
     -display none -daemonize -pidfile "$d/pid" "${pm[@]}" "$@"

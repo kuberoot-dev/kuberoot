@@ -16,6 +16,8 @@ path = sys.argv[1] if len(sys.argv) > 1 else '/work/field-rt/results/rt.jsonl'
 rows = [json.loads(l) for l in open(path) if l.strip()]
 # Round 0 is the harness's smoke runs (shortened slots): not results.
 rows = [r for r in rows if r.get('round') != 0 or r.get('test_id') in ('RT-B0', 'P1-check')]
+# Runs spoiled by a fault of the stand itself are kept in the file, not here.
+rows = [r for r in rows if not r.get('invalid_fixture')]
 
 
 def med(xs):
@@ -86,4 +88,4 @@ if other:
     print('|---|---|---|---|---|')
     for r in other:
         print(f"| {r.get('test_id')} {r.get('label') or ''} | {r.get('product')} | {r.get('round')} | "
-              f"{'pass' if r.get('pass') else 'fail'} | {r.get('reason') or r.get('note') or ''} |")
+              f"{'n/a' if r.get('unsupported') else ('pass' if r.get('pass') else 'fail')} | {r.get('reason') or r.get('note') or ''} |")
