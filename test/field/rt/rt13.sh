@@ -39,7 +39,7 @@ spec:
       limits: {cpu: "1", memory: 256Mi}
 YAML
 kc -n rt-field wait --for=condition=Ready pod/relay --timeout=600s >/dev/null || { kc -n rt-field describe pod relay > "$out/relay-describe.txt"; rec 0 "relay pod did not start"; exit 1; }
-"$RT_SCRIPTS/churn.sh" "$RUN/kubeconfig" "$out/churn.log" & cp=$!
+taskset -c "$PIN_LOAD" "$RT_SCRIPTS/churn.sh" "$RUN/kubeconfig" "$out/churn.log" & cp=$!
 for i in $(seq 1 "$REPS"); do
   before=$(pod_cpustat)
   gssh plant "sudo taskset -c 1 /tmp/sv61850 plant --iface l2 --rate 4000 --duration $SECS --fault-every 10 --out /tmp/sv.json" > "$out/rep-$i.json"

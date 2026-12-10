@@ -110,12 +110,12 @@ vm_start() {
 
 # pin_layout: the stand pod is Guaranteed with whole CPUs, so its cpuset is
 # its own. Group the cpuset into physical cores (SMT siblings) and give:
-#   core 0: housekeeping (QEMU main and I/O threads, the pod's tools) and
-#           the plant's vCPU 0 on the sibling;
+#   core 0: housekeeping (QEMU main and I/O threads, the pod's tools);
+#           its sibling runs the stand's load generators (churn);
 #   core 1: DUT/null vCPUs 0 and 1 (one per sibling);
 #   core 2: DUT/null vCPU 2, its sibling left idle;
 #   core 3: DUT/null vCPU 3, its sibling left idle;
-#   core 4: the plant's vCPU 1 (its control loop), sibling idle.
+#   core 4: the plant's vCPU 1 (its control loop), vCPU 0 on the sibling.
 # Needs five cores (ten CPUs); written to $RT_ROOT/pinning.txt.
 pin_layout() {
   [ -z "${PIN_HK:-}" ] || return 0
@@ -144,12 +144,16 @@ PY
   [ ${#cores[@]} -ge 5 ] || { echo "pinning needs 5 whole cores, the pod has: ${cores[*]}" >&2; return 1; }
   local c0=(${cores[0]}) c1=(${cores[1]}) c2=(${cores[2]}) c3=(${cores[3]}) c4=(${cores[4]})
   PIN_HK=${c0[0]}
-  PIN_PLANT0=${c0[1]:-${c0[0]}}
+  # The housekeeping core's sibling runs the stand's own load generators
+  # (RT-B4's churn, image builds), away from QEMU's I/O threads.
+  PIN_LOAD=${c0[1]:-${c0[0]}}
+  PIN_PLANT0=${c4[1]:-${c4[0]}}
   PIN_DUT0=${c1[0]}; PIN_DUT1=${c1[1]:-${c1[0]}}
   PIN_DUT2=${c2[0]}; PIN_DUT3=${c3[0]}; PIN_PLANT1=${c4[0]}
-  PIN_IDLE="${c2[1]:-} ${c3[1]:-} ${c4[1]:-}"
+  PIN_IDLE="${c2[1]:-} ${c3[1]:-}"
   printf 'cores: %s\nhousekeeping %s; plant vCPU0 %s, vCPU1 %s; DUT vCPU0 %s, vCPU1 %s, vCPU2 %s, vCPU3 %s; idle siblings %s\n' \
     "$(printf '[%s] ' "${cores[@]}")" "$PIN_HK" "$PIN_PLANT0" "$PIN_PLANT1" "$PIN_DUT0" "$PIN_DUT1" "$PIN_DUT2" "$PIN_DUT3" "$PIN_IDLE" > "$RT_ROOT/pinning.txt"
+  echo "stand load generators $PIN_LOAD" >> "$RT_ROOT/pinning.txt"
   # The pod's own shells and tools stay on the housekeeping core too.
   taskset -pc "$PIN_HK" $$ >/dev/null
 }

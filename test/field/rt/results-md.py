@@ -14,6 +14,8 @@ import collections, json, statistics, sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else '/work/field-rt/results/rt.jsonl'
 rows = [json.loads(l) for l in open(path) if l.strip()]
+# Round 0 is the harness's smoke runs (shortened slots): not results.
+rows = [r for r in rows if r.get('round') != 0 or r.get('test_id') in ('RT-B0', 'P1-check')]
 
 
 def med(xs):

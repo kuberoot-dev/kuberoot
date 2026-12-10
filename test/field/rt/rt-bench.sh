@@ -63,6 +63,11 @@ measure() {
   irqs "$out/$t-irqs-before.txt"
   local before; before=$(pod_cpustat)
   probe_pod ct 1 /bin/sh -c "c=\$(awk '/Cpus_allowed_list/{print \$2}' /proc/self/status); echo cpus=\$c >&2; cyclictest --mlockall --policy=fifo --priority=95 --interval=1000 --threads -a \$c --mainaffinity=\$c --duration=${SECS}s --histogram=10000 --quiet --json=/tmp/ct.json >/dev/null 2>/tmp/ct.err; echo rc=\$? >&2; cat /tmp/ct.err >&2; echo '#JSON'; cat /tmp/ct.json"
+  # Where the load runs once the probe holds its CPU (the shared pool
+  # shrinks when a CPU is given out).
+  sleep 15
+  kc -n rt-field get pod load >/dev/null 2>&1 && kc -n rt-field exec load -- sh -c 'for t in /proc/[0-9]*; do grep -h Cpus_allowed_list $t/status 2>/dev/null; done | sort | uniq -c' > "$out/$t-load-cpus.txt" 2>&1
+  kc -n rt-field exec ct -- sh -c 'grep Cpus_allowed_list /proc/1/status' > "$out/$t-probe-cpus.txt" 2>&1
   pod_wait_done ct $((SECS + 600)) > "$out/$t-phase.txt" || true
   cpustat_delta "$before" "$(pod_cpustat)" > "$out/$t-cpustat.json"
   irqs "$out/$t-irqs-after.txt"
@@ -99,7 +104,7 @@ measure RT-B1
 python3 "$RT_SCRIPTS/bench-record.py" "$p" "$out" "$round" "$order" RT-B1
 
 log "$p: RT-B2 housekeeping load"
-load_on "$out/RT-B2-load-cpus.txt"
+load_on "$out/RT-B2-load-cpus-at-start.txt"
 measure RT-B2
 load_off
 python3 "$RT_SCRIPTS/bench-record.py" "$p" "$out" "$round" "$order" RT-B2
@@ -150,7 +155,7 @@ kc -n rt-field delete pod fio iperf --grace-period=0 --wait=true >/dev/null 2>&1
 python3 "$RT_SCRIPTS/bench-record.py" "$p" "$out" "$round" "$order" RT-B3
 
 log "$p: RT-B4 Kubernetes churn"
-"$RT_SCRIPTS/churn.sh" "$RUN/kubeconfig" "$out/RT-B4-churn.log" &
+taskset -c "$PIN_LOAD" "$RT_SCRIPTS/churn.sh" "$RUN/kubeconfig" "$out/RT-B4-churn.log" &
 cp=$!
 measure RT-B4
 kill "$cp" 2>/dev/null || true; wait "$cp" 2>/dev/null || true
@@ -174,12 +179,12 @@ p1run() { # p1run <test label> <rate>
 }
 p1run RT-B5-1k-idle 1000
 p1run RT-B5-4k-idle 4000
-load_on "$out/RT-B5-load-cpus.txt"
+load_on "$out/RT-B5-load-cpus-at-start.txt"
 p1run RT-B5-1k-load 1000
 p1run RT-B5-4k-load 4000
 load_off
 # RT6: P1 at 1 kHz under RT-B4's churn.
-"$RT_SCRIPTS/churn.sh" "$RUN/kubeconfig" "$out/RT6-churn.log" &
+taskset -c "$PIN_LOAD" "$RT_SCRIPTS/churn.sh" "$RUN/kubeconfig" "$out/RT6-churn.log" &
 cp=$!
 P1_TEST=RT6 p1run RT6-1k-churn 1000
 kill "$cp" 2>/dev/null || true; wait "$cp" 2>/dev/null || true
