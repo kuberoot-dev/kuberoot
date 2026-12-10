@@ -18,6 +18,9 @@ while :; do
   echo "=== $start start [$((n + 1))] $line"
   bash -c "$line"
   rc=$?
-  printf '%s\t%s\t%s\t%s\n' "$start" "$(date -u +%FT%TZ)" "$rc" "$line" >> queue.done
+  # A line that cannot be marked done would run again and again (a full
+  # disk did this): stop instead.
+  printf '%s\t%s\t%s\t%s\n' "$start" "$(date -u +%FT%TZ)" "$rc" "$line" >> queue.done ||
+    { echo "=== $(date -u +%FT%TZ) cannot write queue.done: stopped"; exit 1; }
   echo "=== $(date -u +%FT%TZ) done rc=$rc [$((n + 1))]"
 done
