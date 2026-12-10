@@ -56,6 +56,7 @@ def summary(path):
 ct = summary(out / 'cyclictest.json')
 floor_ct = summary(out / 'floor' / 'cyclictest.json')
 reasons = []
+doc = p.endswith('-doc')
 want = {'nohz_full': '2-3', 'timer_migration': '0', 'sched_rt_runtime_us': '950000'}
 for k, v in want.items():
     if settings.get(k) != v:
@@ -79,13 +80,17 @@ for o in ('full-pcpus-only', 'strict-cpu-reservation'):
     if (configz.get('cpuManagerPolicyOptions') or {}).get(o) != 'true':
         reasons.append(f'kubelet {o} not set')
 version = settings.get('version', '')
-if p == 'talos':
+if p.startswith('talos'):
     if 'preempt=full' not in cmdline:
         reasons.append('preempt=full not on the command line')
 elif 'PREEMPT_RT' not in version:
     reasons.append('kernel is not PREEMPT_RT')
 repaired = (out / 'repair-to-ready-seconds').exists()
 booted = not (out / 'boot-failure.txt').exists() or repaired
+if doc:
+    # The vendor-documented lane declares the vendor's settings, not
+    # kuberoot's: they are recorded, not checked against kuberoot's.
+    reasons = [r for r in reasons if 'PREEMPT_RT' in r or 'preempt=full' in r]
 if not booted:
     # The cluster never came up: only the kernel's settings could be read,
     # and the kubelet's settings, FIFO and cyclictest are not measured.

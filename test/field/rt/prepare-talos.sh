@@ -9,9 +9,11 @@ source "$(dirname "$0")/lib.sh"
 require_stand
 TALOS=${TALOS_VERSION:-v1.14.7}
 K8S=${TALOS_K8S_VERSION:-1.37.1}
-d=$RT_ROOT/prep/talos
+# TALOS_LANE=doc prepares the vendor-documented lane as golden/talos-doc.
+lane=${TALOS_LANE:-eq}; name=talos; [ "$lane" = eq ] || name=talos-doc
+d=$RT_ROOT/prep/$name
 vm_stop "$d" 2>/dev/null || true
-[ ! -d "$d" ] || mv "$d" "/work/trash/prep-talos-$(date +%s)"
+[ ! -d "$d" ] || mv "$d" "/work/trash/prep-$name-$(date +%s)"
 mkdir -p "$d"
 # A failed step must not leave the VM holding the DUT's ports.
 trap 'vm_stop "$d"' EXIT
@@ -33,7 +35,7 @@ talosctl gen config rt-field https://10.79.0.11:6443 --install-disk /dev/vda \
 # kuberoot rt's kubelet settings, sysctls and a schedulable single node, the
 # plant link's address by MAC, DHCP on the management link, the stand's
 # registry as a plain-HTTP mirror: edits of the generated documents.
-python3 "$RT_SCRIPTS/talos-config.py" "$d/config/controlplane.yaml" "factory.talos.dev/metal-installer/$schematic:$TALOS"
+python3 "$RT_SCRIPTS/talos-config.py" "$d/config/controlplane.yaml" "factory.talos.dev/metal-installer/$schematic:$TALOS" "$lane"
 talosctl validate --config "$d/config/controlplane.yaml" --mode metal
 qemu-img create -q -f raw "$d/disk.raw" 32G
 cp "$OVMF_VARS" "$d/vars.fd"
@@ -75,14 +77,14 @@ kc logs prepull
 kc delete pod prepull --wait=true
 tc read /proc/cmdline > "$d/cmdline.txt"
 k8s=$(kc version -o json | python3 -c 'import json,sys;print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')
-python3 -c 'import json,sys; print(json.dumps({"product":"talos","os":"Talos "+sys.argv[1],"kernel":sys.argv[2],"kubernetes":"talos","kubernetes_version":sys.argv[3]}))' \
-  "$TALOS" "$(tc read /proc/sys/kernel/osrelease | tr -d '\n')" "$k8s" > "$d/product.json"
+python3 -c 'import json,sys; print(json.dumps({"product":sys.argv[4],"os":"Talos "+sys.argv[1],"kernel":sys.argv[2],"kubernetes":"talos","kubernetes_version":sys.argv[3]}))' \
+  "$TALOS" "$(tc read /proc/sys/kernel/osrelease | tr -d '\n')" "$k8s" "$name" > "$d/product.json"
 tc shutdown --wait=false || true
 for _ in $(seq 1 60); do kill -0 "$(cat "$d/pid")" 2>/dev/null || break; sleep 2; done
 vm_stop "$d"
-g=$RT_GOLDEN/talos
-[ ! -d "$g" ] || mv "$g" "/work/trash/golden-talos-$(date +%s)"
+g=$RT_GOLDEN/$name
+[ ! -d "$g" ] || mv "$g" "/work/trash/golden-$name-$(date +%s)"
 mkdir -p "$g"
 mv "$d/disk.raw" "$g/disk.raw"
 cp -r "$d/vars.fd" "$d/kubeconfig" "$d/config" "$d/product.json" "$d/cmdline.txt" "$d/schematic.yaml" "$d/schematic.id" "$g/"
-log "talos: golden image ready at $g"
+log "$name: golden image ready at $g"

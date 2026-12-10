@@ -92,10 +92,10 @@ dut_repair() {
   local p=$1 out=$2 unit=kubelet
   case "$p" in
     kuberoot) return 1 ;;
-    talos)
+    talos|talos-doc)
       # No shell and no API to remove a kubelet file: read what the node
       # API (apid) can, the kernel's settings and the kubelet's own failure.
-      local t="talosctl --talosconfig $RT_GOLDEN/talos/config/talosconfig -e 127.0.0.1:15000 -n 10.79.0.11" k f
+      local t="talosctl --talosconfig $RT_GOLDEN/$p/config/talosconfig -e 127.0.0.1:15000 -n 10.79.0.11" k f
       $t service kubelet > "$out/kubelet-failure.txt" 2>&1 || true
       for k in osrelease:/proc/sys/kernel/osrelease version:/proc/sys/kernel/version cmdline:/proc/cmdline \
                nohz_full:/sys/devices/system/cpu/nohz_full isolated:/sys/devices/system/cpu/isolated \
@@ -107,8 +107,8 @@ dut_repair() {
       done > "$out/settings.tsv"
       [ -s "$out/settings.tsv" ] && sed -i 's/\t$/\tunreadable/' "$out/settings.tsv"
       return 1 ;;
-    debian) unit=k3s ;;
-    ubuntu) unit=snap.k8s.kubelet ;;
+    debian|debian-doc) unit=k3s ;;
+    ubuntu|ubuntu-doc) unit=snap.k8s.kubelet ;;
   esac
   gssh dut "sudo journalctl -u $unit -b --no-pager | grep -E 'Failed|failed|error' | tail -20" > "$out/kubelet-failure.txt" 2>&1 || true
   gssh dut "sudo ls -l /var/lib/kubelet/; sudo cat /var/lib/kubelet/memory_manager_state; echo; grep MemTotal /proc/meminfo" > "$out/kubelet-state-before-repair.txt" 2>&1 || true

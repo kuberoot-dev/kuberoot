@@ -59,7 +59,8 @@ clone() {
 # seed, ISO a CD-ROM.
 vm_start() {
   local role=$1 d=$2; shift 2
-  local smp=4 mem=6144 mac=01
+  # DUT_SMP changes the DUT's CPU count (RT3's topology change).
+  local smp=${DUT_SMP:-4} mem=6144 mac=01
   case "$role" in
     dut) ;;
     plant) smp=2; mem=1024; mac=02 ;;
@@ -159,7 +160,8 @@ pin_vcpus() {
   local role=$1 d=$2 map
   case "$role" in
     plant) map="$PIN_PLANT0 $PIN_PLANT1" ;;
-    *) map="$PIN_DUT0 $PIN_DUT1 $PIN_DUT2 $PIN_DUT3" ;;
+    # vCPUs past 3 (DUT_SMP) go on the idle siblings.
+    *) map="$PIN_DUT0 $PIN_DUT1 $PIN_DUT2 $PIN_DUT3 $PIN_IDLE" ;;
   esac
   for _ in $(seq 1 50); do [ -S "$d/qmp.sock" ] && break; sleep 0.2; done
   python3 "$RT_SCRIPTS/qmp.py" "$d/qmp.sock" query-cpus-fast > "$d/cpus.json"
@@ -301,3 +303,16 @@ plant_down() { vm_stop "$RT_ROOT/run/plant"; }
 if [ "${RT_PIN:-1}" != 0 ] && [ -r /sys/fs/cgroup/cpuset.cpus.effective ] && [ -d "$RT_ROOT" ]; then
   pin_layout || true
 fi
+
+# show <command...>: types the command after a "$ " prompt, then runs it
+# (for scenes recorded with capture.sh).
+show() {
+  python3 - "$@" <<'PY'
+import shlex, sys, time
+print('$ ', end='', flush=True)
+for ch in shlex.join(sys.argv[1:]):
+    print(ch, end='', flush=True); time.sleep(0.03)
+print()
+PY
+  "$@"
+}
