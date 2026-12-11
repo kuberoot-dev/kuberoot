@@ -23,6 +23,7 @@ printf '{"thread":{"0":{"histogram":{"4":99,"9":1},"cycles":100,"min":3,"max":9,
 
 func TestLatencyTestsRunInOrder(t *testing.T) {
 	dir := t.TempDir()
+	cgroupRootForTest(t, dir)
 	rt.Cyclictest = filepath.Join(dir, "cyclictest")
 	if err := os.WriteFile(rt.Cyclictest, []byte(fakeCyclictest), 0o755); err != nil {
 		t.Fatal(err)
@@ -118,6 +119,7 @@ func waitPhase(t *testing.T, st latencyStorage, name string, done func(node.Late
 
 func TestLatencyTestsKeepWhatTheyMeasured(t *testing.T) {
 	dir := t.TempDir()
+	cgroupRootForTest(t, dir)
 	rt.Cyclictest = filepath.Join(dir, "cyclictest")
 	if err := os.WriteFile(rt.Cyclictest, []byte(slowCyclictest), 0o755); err != nil {
 		t.Fatal(err)
@@ -179,4 +181,13 @@ func TestLatencyTestsKeepWhatTheyMeasured(t *testing.T) {
 	if !s.Partial || s.MaxMicroseconds != 9 || !strings.Contains(s.Message, "after 300s of 600s") {
 		t.Fatalf("cut short: %+v", s)
 	}
+}
+
+// cgroupRootForTest points the measurements at a directory that is not a
+// cgroup hierarchy, so the fake cyclictest runs where the test does.
+func cgroupRootForTest(t *testing.T, dir string) {
+	t.Helper()
+	old := rt.CgroupRoot
+	rt.CgroupRoot = dir
+	t.Cleanup(func() { rt.CgroupRoot = old })
 }

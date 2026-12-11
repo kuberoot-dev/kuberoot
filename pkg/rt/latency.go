@@ -199,6 +199,14 @@ func RunChunk(ctx context.Context, s node.LatencyTestSpec, dir string, seconds i
 	out := filepath.Join(dir, "cyclictest.json")
 	_ = os.Remove(out)
 	cmd := exec.CommandContext(ctx, Cyclictest, Args(s, CPUs(s), out)...)
+	attr, cg, err := measureAttr()
+	if err != nil {
+		return nil, fmt.Errorf("cgroup %s: %w", MeasureCgroup, err)
+	}
+	if cg != nil {
+		defer cg.Close()
+	}
+	cmd.SysProcAttr = attr
 	// Interrupted, cyclictest ends its threads and writes its report.
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGINT) }
 	cmd.WaitDelay = 10 * time.Second
