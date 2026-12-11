@@ -116,12 +116,14 @@ vm_start() {
   # on idle vCPUs. Applies to every product alike (RT_CPU_PM=0 turns it off).
   local pm=()
   [ "${RT_CPU_PM:-1}" = 0 ] || pm=(-overcommit cpu-pm=on)
-  # RT_PREALLOC=1: the guest's RAM allocated at start, so no vCPU thread
-  # faults host memory in while a test runs.
-  [ "${RT_PREALLOC:-0}" = 0 ] || pm+=(-mem-prealloc)
-  # RT_MEMLOCK=1: QEMU locks all its memory, the guest's RAM and its own
-  # code, so host reclaim under the pod's memory limit cannot take a page a
-  # vCPU thread then has to fault back in.
+  # The guest's RAM is allocated when QEMU starts (RT_PREALLOC=0 turns it
+  # off). Allocated lazily, a vCPU thread faulted host memory in while a
+  # test ran, and under the pod's memory limit that fault waited for host
+  # reclaim: the null VM's floor while the stand wrote churn images reached
+  # 224 ms without it and 986 us with it (floor-load.sh, 2026-12-10/11).
+  [ "${RT_PREALLOC:-1}" = 0 ] || pm+=(-mem-prealloc)
+  # RT_MEMLOCK=1 also locks QEMU's memory; the stand pod may not lock
+  # 7 GiB (mlockall: Cannot allocate memory), so it is off.
   [ "${RT_MEMLOCK:-0}" = 0 ] || pm+=(-overcommit mem-lock=on)
   "${launch[@]}" -name "rt-$role" -enable-kvm -cpu host -smp "$smp" -m "$mem" -machine q35 \
     -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE" -drive "if=pflash,format=raw,file=$d/vars.fd" \
