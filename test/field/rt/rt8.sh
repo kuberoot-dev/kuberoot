@@ -13,8 +13,12 @@
 #   Talos lanes: talosctl upgrade to an installer whose kernel arguments
 #     lack the isolation, then talosctl rollback (an API call).
 # The gate runs under RT-B2's housekeeping load (on an idle node the lost
-# isolation may not show). Limit: RT8_LIMIT_US (default 200 µs, ~1.3x the
-# stand's 5-minute floor maximum).
+# isolation may not show). Its limit comes from the lane's own baseline: the
+# gate on A only measures (a limit of RT8_PROBE_LIMIT_US, high enough to
+# always finish), and the gate on B must catch RT8_FACTOR_NUM/_DEN times that
+# maximum, never less than RT8_LIMIT_US. A fixed absolute limit would say
+# nothing here: a VM's floor is an order of magnitude above a machine's, so
+# every lane would fail on A before the regression was planted.
 # Usage: rt8.sh <lane> [round]
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -22,11 +26,13 @@ source "$RT_SCRIPTS/dut.sh"
 require_stand
 set +e
 p=${1:?lane}; round=${2:-1}
-LIMIT=${RT8_LIMIT_US:-200}; GATE_S=${RT8_GATE_SECONDS:-300}
+ABS_LIMIT=${RT8_LIMIT_US:-200}; GATE_S=${RT8_GATE_SECONDS:-300}
+PROBE_LIMIT=${RT8_PROBE_LIMIT_US:-100000}
+FACTOR_NUM=${RT8_FACTOR_NUM:-13}; FACTOR_DEN=${RT8_FACTOR_DEN:-10}
 export PROBE_IMAGE=${PROBE_IMAGE:-10.0.2.2:5000/rt-probe:v2}
 out=$RT_RESULTS/rt8/$p-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p "$out"
-exec > >(tee -a "$out/run.log") 2>&1
+exec > >(stdbuf -oL -eL tee -a "$out/run.log") 2>&1
 vm_stop_all
 trap 'vm_stop_all; [ -z "${HTTP:-}" ] || kill "$HTTP" 2>/dev/null' EXIT
 # Hard limit on the whole test, so a hang fails this line only.
@@ -114,8 +120,14 @@ spec:
 YAML
 until_ok 300 kc -n rt-field exec observer -- true
 cmdline > "$out/cmdline-A.txt"
+LIMIT=$PROBE_LIMIT
 read -r gA mA <<<"$(gate A)"
-log "$p: gate on A: $gA (max $mA us)"
+case "$mA" in ''|none|None|*[^0-9]*) mA= ;; esac
+if [ -n "$mA" ]; then
+  LIMIT=$(( mA * FACTOR_NUM / FACTOR_DEN ))
+  [ "$LIMIT" -ge "$ABS_LIMIT" ] || LIMIT=$ABS_LIMIT
+else LIMIT=$ABS_LIMIT; fi
+log "$p: baseline A: max ${mA:-none} us; the gate on B must catch $LIMIT us"
 T0=$SECONDS
 case "$p" in
   kuberoot)
@@ -174,13 +186,14 @@ python3 - "$out" > "$out/RT8.json" <<PY
 import json, pathlib, sys
 o = pathlib.Path(sys.argv[1])
 r = lambda f: (o / f).read_text().strip() if (o / f).exists() else None
-print(json.dumps({'limit_us': $LIMIT, 'gate_A': '$gA', 'max_A_us': '$mA', 'gate_B': '$gB', 'max_B_us': '$mB',
+print(json.dumps({'limit_us': $LIMIT, 'absolute_limit_us': $ABS_LIMIT, 'baseline_factor': $FACTOR_NUM / $FACTOR_DEN,
+  'gate_A': '$gA', 'max_A_us': '$mA', 'gate_B': '$gB', 'max_B_us': '$mB',
   'upgrade_s': $up_s, 'back_s': $back_s, 'back_by': '$how', 'cmdline_A': r('cmdline-A.txt'), 'cmdline_B': r('cmdline-B.txt'),
   'cmdline_after': r('cmdline-after.txt'), 'kuberoot_booted_after': r('booted-after.txt')}))
 PY
 ok=0; why=
-if [ "$gA" != pass ]; then why="gate failed on A already (max $mA us > $LIMIT)"
-elif [ "$gB" = pass ]; then why="regression not caught: B passed the gate (max $mB us)"
+if [ -z "$mA" ]; then why="the baseline gate measured nothing"
+elif [ "$gB" = pass ]; then why="regression not caught: B passed the gate (max $mB us, limit $LIMIT)"
 else
   case "$p" in
     kuberoot) grep -q "$(cat /work/images/kuberoot-rt/VERSION)" "$out/booted-after.txt" 2>/dev/null && { ok=1; why=-; } || why="did not return to A" ;;

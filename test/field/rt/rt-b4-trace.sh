@@ -17,7 +17,7 @@ require_stand
 p=${1:?lane}; SECS=${2:-900}; BRK=${RT_B4_BREAK_US:-5000}; LOAD=${RT_TRACE_LOAD:-churn}
 export PROBE_IMAGE=${PROBE_IMAGE:-10.0.2.2:5000/rt-probe:v2}
 out=$RT_RESULTS/b4-trace/$p-$LOAD${RT_MEMLOCK:+-memlock}-$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$out"
-exec > >(tee -a "$out/run.log") 2>&1
+exec > >(stdbuf -oL -eL tee -a "$out/run.log") 2>&1
 vm_stop_all; pin_layout; trap '[ -z "${cp:-}" ] || kill $cp 2>/dev/null; vm_stop_all' EXIT
 # Hard limit on the whole test, so a hang fails this line only.
 test_deadline ${RT_TEST_TIMEOUT:-$((SECS + 3600))} "$out"

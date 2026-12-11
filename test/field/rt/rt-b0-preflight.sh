@@ -25,7 +25,7 @@ SECS=${PREFLIGHT_SECONDS:-300}
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out=$RT_RESULTS/RT-B0/$p-$stamp
 mkdir -p "$out"
-exec > >(tee -a "$out/run.log") 2>&1
+exec > >(stdbuf -oL -eL tee -a "$out/run.log") 2>&1
 vm_stop_all
 # Whatever happens below, the DUT does not outlive the run.
 trap 'vm_stop_all' EXIT
