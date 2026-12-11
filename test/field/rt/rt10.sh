@@ -23,13 +23,17 @@ exec > >(tee -a "$out/run.log") 2>&1
 rec() { python3 "$RT_SCRIPTS/record.py" RT10 "$p" "$round" "$1" "$2" "$out" "${@:3}"; }
 vm_stop_all
 trap 'vm_stop_all' EXIT
+test_deadline $((PH * 4 + 3600)) "$out"
 nk() { kubectl --kubeconfig "$RT_GOLDEN/kuberoot/trust/admin.kubeconfig" --server https://127.0.0.1:15000 --request-timeout=20s "$@"; }
 dut_up "$p" || { echo boot > "$out/boot-failure.txt"; dut_repair "$p" "$out" || { rec 0 "cluster did not come up"; exit 1; }
   kc get ns rt-field >/dev/null 2>&1 || kc create ns rt-field >/dev/null; kc label ns rt-field --overwrite pod-security.kubernetes.io/enforce=privileged >/dev/null; until_ok 180 kc -n rt-field get serviceaccount default; }
 cp "$RUN/product.json" "$out/product.json" 2>/dev/null
 plant_up && gscp plant "$RT_ROOT/bin/p1" /tmp/p1
-gssh plant 'command -v ptp4l >/dev/null || sudo apt-get install -y -qq linuxptp >/dev/null; ptp4l -v'
-gm_start() { gssh plant 'sudo pkill ptp4l; sudo nohup ptp4l -i l2 -S -m --priority1 10 > /tmp/gm.log 2>&1 < /dev/null &'; }
+# The plant image has no linuxptp and no package source to install it
+# from: the grandmaster is the stand's own static ptp4l (build-tools.sh).
+gscp plant "$RT_ROOT/bin/ptp4l" /tmp/ptp4l
+gssh plant '/tmp/ptp4l -v' || { rec 0 "stand fault: ptp4l does not run on the plant" invalid_fixture='"no grandmaster"'; exit 1; }
+gm_start() { gssh plant 'sudo pkill ptp4l; sudo nohup /tmp/ptp4l -i l2 -S -m --priority1 10 > /tmp/gm.log 2>&1 < /dev/null &'; }
 gm_stop() { gssh plant 'sudo pkill ptp4l'; }
 gm_start
 # offsets <seconds> <file>: one "epoch offset_ns" line every 2 s.
@@ -60,8 +64,11 @@ YAML
   offsets() { local end=$((SECONDS + $1)); while [ $SECONDS -lt $end ]; do sleep 2; done
       kc -n rt-field logs ptp4l > "$out/ptp-full.log" 2>&1; }
 else
-  gssh dut 'command -v ptp4l >/dev/null || { command -v apt-get >/dev/null && sudo apt-get install -y -qq linuxptp >/dev/null || sudo dnf install -y -q linuxptp; }; ptp4l -v'
-  gssh dut 'sudo systemctl stop chrony chronyd systemd-timesyncd 2>/dev/null; sudo pkill ptp4l; sudo nohup ptp4l -i l2 -S -s -m > /tmp/ptp.log 2>&1 < /dev/null &'
+  # linuxptp from the distribution when it installs; otherwise the stand's
+  # static ptp4l (the same linuxptp release), recorded in ptp4l-source.txt.
+  gssh dut 'command -v ptp4l >/dev/null || { command -v apt-get >/dev/null && sudo timeout 300 apt-get install -y -qq linuxptp >/dev/null || sudo timeout 300 dnf install -y -q linuxptp; } >/dev/null 2>&1; command -v ptp4l' > "$out/ptp4l-source.txt" 2>&1
+  if [ ! -s "$out/ptp4l-source.txt" ]; then gscp dut "$RT_ROOT/bin/ptp4l" /tmp/ptp4l; echo "stand static /tmp/ptp4l" > "$out/ptp4l-source.txt"; ptp=/tmp/ptp4l; else ptp=ptp4l; fi
+  gssh dut "sudo systemctl stop chrony chronyd systemd-timesyncd 2>/dev/null; sudo pkill ptp4l; sudo nohup $ptp -i l2 -S -s -m > /tmp/ptp.log 2>&1 < /dev/null &"
   offsets() { local end=$((SECONDS + $1)); : > "$out/.mark"; while [ $SECONDS -lt $end ]; do sleep 2; done
       gssh dut 'cat /tmp/ptp.log' > "$out/ptp-full.log"; }
 fi
@@ -82,7 +89,8 @@ YAML
 PROBE_HOSTNET=1 probe_pod p1-ctl 1 /usr/bin/p1 ctl --port 9000 --prio 80
 kc -n rt-field wait --for=condition=Ready pod/p1-ctl --timeout=300s >/dev/null
 ( gssh plant "sudo taskset -c 1 /tmp/p1 plant --peer 10.79.0.11 --rate 1000 --duration $PH --out /tmp/p1.json" > "$out/load-p1.json" ) &
-t_load=$(date +%s); offsets "$PH" "$out/offsets-load.txt"; wait
+pp=$!
+t_load=$(date +%s); offsets "$PH" "$out/offsets-load.txt"; wait_for "$pp" 300
 kc -n rt-field delete pod load p1-ctl --grace-period=0 --wait=true >/dev/null 2>&1
 gm_stop; t_lost=$(date +%s); offsets "$PH" "$out/offsets-lost.txt"
 gm_start; t_back=$(date +%s); offsets "$PH" "$out/offsets-back.txt"

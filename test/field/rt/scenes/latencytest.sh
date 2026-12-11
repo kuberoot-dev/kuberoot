@@ -2,7 +2,7 @@
 # Scene: the node measures how late it wakes real-time tasks, through the
 # node API, with a limit.
 source /work/field-rt/scripts/lib.sh
-export KUBECONFIG=$RT_GOLDEN/kuberoot/trust/admin.kubeconfig
+export KUBECONFIG=$RT_GOLDEN/${SCENE_LANE:-kuberoot}/trust/admin.kubeconfig
 k() { kubectl --server https://127.0.0.1:15000 --request-timeout=20s "$@"; }
 cat > /work/tmp/lt.yaml <<YAML
 apiVersion: node.kuberoot.dev/v1alpha1

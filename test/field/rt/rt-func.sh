@@ -25,6 +25,8 @@ mkdir -p "$out"
 exec > >(tee -a "$out/run.log") 2>&1
 vm_stop_all
 trap 'vm_stop_all' EXIT
+# Hard limit on the whole test, so a hang fails this line only.
+test_deadline ${RT_TEST_TIMEOUT:-7200} "$out"
 rec() { python3 "$RT_SCRIPTS/record.py" "$1" "$p" "$round" "$2" "$3" "$out" "${@:4}"; }
 nk() { kubectl --kubeconfig "$RT_GOLDEN/$p/trust/admin.kubeconfig" --server https://127.0.0.1:15000 --request-timeout=20s "$@"; }
 tc() { talosctl --talosconfig "$RT_GOLDEN/$p/config/talosconfig" -e 127.0.0.1:15000 -n 10.79.0.11 "$@"; }

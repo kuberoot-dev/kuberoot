@@ -7,6 +7,8 @@ source "$RT_SCRIPTS/dut.sh"
 require_stand
 export PROBE_IMAGE=${PROBE_IMAGE:-10.0.2.2:5000/rt-probe:v2}
 vm_stop_all; trap 'vm_stop_all; kill $HTTP 2>/dev/null' EXIT
+# Hard limit on the whole test, so a hang fails this line only.
+test_deadline ${RT_TEST_TIMEOUT:-7200} "$RT_ROOT/captures"
 dut_up kuberoot || exit 1
 b=$(ls /work/images/kuberoot-rt-regressed/*.tar | head -1)
 ( cd "$(dirname "$b")" && exec python3 -m http.server -b 127.0.0.1 8088 ) > /work/tmp/http-scene.log 2>&1 & HTTP=$!

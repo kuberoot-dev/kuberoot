@@ -22,8 +22,10 @@ if ! test -x "$A/sbin/apk"; then
 fi
 cp /etc/resolv.conf "$A/etc/resolv.conf"
 mkdir -p "$B"
-rm -rf "$B/src.new" && mkdir -p "$B/src.new" && tar -xzf "$src_tar" -C "$B/src.new"
-rm -rf "$B/src" && mv "$B/src.new" "$B/src"
+# lib.sh for trash(); not pinned: the build uses every CPU of the pod.
+RT_PIN=0 source "$(dirname "$0")/lib.sh"
+trash "$B/src.new"; mkdir -p "$B/src.new" && tar -xzf "$src_tar" -C "$B/src.new"
+trash "$B/src"; mv "$B/src.new" "$B/src"
 cd "$B/src"
 printf 'retry = 15\nretry-all-errors\nretry-delay = 20\n' > "$B/.curlrc"
 export CURL_HOME=$B JOBS=${JOBS:-5}

@@ -11,7 +11,7 @@ APT::Install-Recommends "false";
 APT::Install-Suggests "false";
 APT
 apt-get update -qq
-apt-get install -y -qq qemu-system-x86 qemu-utils ovmf asciinema curl ca-certificates python3 jq iproute2 \
+apt-get install -y -qq qemu-system-x86 qemu-utils ovmf asciinema fonts-dejavu-core curl ca-certificates python3 jq iproute2 \
   procps genisoimage openssh-client squashfs-tools cpio zstd xz-utils e2fsprogs mtools dosfstools \
   rt-tests rtla stress-ng iperf3 fio gcc make libc6-dev libnuma-dev flex bison bc libelf-dev libssl-dev \
   git rsync file socat gifsicle python3-pil python3-yaml skopeo kmod fdisk cmake g++ python3-venv bc >/dev/null

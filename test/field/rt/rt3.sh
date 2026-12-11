@@ -22,6 +22,8 @@ mkdir -p "$out"
 exec > >(tee -a "$out/run.log") 2>&1
 vm_stop_all
 trap 'vm_stop_all' EXIT
+# Hard limit on the whole test, so a hang fails this line only.
+test_deadline ${RT_TEST_TIMEOUT:-5400} "$out"
 rec() { python3 "$RT_SCRIPTS/record.py" RT3 "$p" "$round" "$1" "$2" "$out" "${@:3}"; }
 nk() { kubectl --kubeconfig "$RT_GOLDEN/kuberoot/trust/admin.kubeconfig" --server https://127.0.0.1:15000 --request-timeout=20s "$@"; }
 tc() { talosctl --talosconfig "$RT_GOLDEN/$p/config/talosconfig" -e 127.0.0.1:15000 -n 10.79.0.11 "$@"; }
@@ -81,7 +83,7 @@ back() {
   if ! until_ok 900 loop_ready; then
     echo "$label: loop not back in 900 s" > "$out/boot-failure.txt"
     if dut_repair "$p" "$out"; then repaired=true; until_ok 600 loop_ready; else repaired=none; fi
-    rm -f "$out/boot-failure.txt"
+    mv "$out/boot-failure.txt" "$out/boot-failure-cleared.txt"
   fi
   local dt=$((SECONDS - T0))
   local cpus; cpus=$(loop_cpus)
@@ -95,7 +97,7 @@ for i in 1 2 3 4 5; do
   log "$p: kubelet restart $i"
   ( gssh plant "sudo taskset -c 1 /tmp/p1 plant --peer 10.79.0.11 --rate 1000 --duration 60 --out /tmp/p1.json" > "$out/kubelet-$i-p1.json" 2>&1 ) &
   pp=$!
-  sleep 20; restart_kubelet; wait $pp
+  sleep 20; restart_kubelet; wait_for "$pp" 600
   sleep 20
   until_ok 300 loop_ready
   c1=$(loop_cpus)

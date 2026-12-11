@@ -21,6 +21,8 @@ export PROBE_IMAGE=${PROBE_IMAGE:-10.0.2.2:5000/rt-probe:v2}
 out=$RT_RESULTS/rt11/$p-$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$out"
 exec > >(tee -a "$out/run.log") 2>&1
 vm_stop_all; trap 'vm_stop_all' EXIT
+# Hard limit on the whole test, so a hang fails this line only.
+test_deadline ${RT_TEST_TIMEOUT:-5400} "$out"
 rec() { python3 "$RT_SCRIPTS/record.py" RT11 "$p" "$round" "$1" "$2" "$out" "${@:3}"; }
 dut_up "$p" || { echo boot > "$out/boot-failure.txt"; dut_repair "$p" "$out" || { rec 0 "cluster did not come up"; exit 1; }
   kc get ns rt-field >/dev/null 2>&1 || kc create ns rt-field >/dev/null; kc label ns rt-field --overwrite pod-security.kubernetes.io/enforce=privileged >/dev/null; until_ok 180 kc -n rt-field get serviceaccount default; }

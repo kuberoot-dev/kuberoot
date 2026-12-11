@@ -9,7 +9,10 @@ run). Every line carries the stand's own CFS counters over the run and the
 device interrupts that fired on CPUs 2-3 (from the node's /proc/interrupts).
 Pass rules from test-suites/rt.md:
   RT-B2, RT-B4: p99.99 within 2x the same boot's RT-B1;
-  RT-B3: no device interrupts on CPUs 2-3;
+  RT-B3: no device interrupts on the CPU the probe held (the real-time
+         CPU of the test; with one whole CPU per probe the other CPU of 2-3
+         is in the shared pool, where the load itself runs, and its
+         interrupts are recorded but not judged);
   RT-B5: 0 falls (and the run valid: the plant did not wake late);
   RT-B1: measured, no gate.
 """
@@ -32,6 +35,14 @@ def load(p, default=None):
 def ct(t):
     f = out / f'{t}-cyclictest.json'
     if not f.exists() or f.stat().st_size == 0:
+        return None
+    # The pod's log interleaves its stderr (rc=, cyclictest's warnings)
+    # with the report: keep the JSON object alone.
+    text = f.read_text()
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(text[text.index('{'):])
+        f.write_text(json.dumps(obj))
+    except ValueError:
         return None
     try:
         r = subprocess.run([sys.executable, str(scripts / 'ct-summary.py'), str(f)], capture_output=True, text=True, check=True)
@@ -105,10 +116,23 @@ elif test in ('RT-B1', 'RT-B2', 'RT-B3', 'RT-B4'):
             reasons.append('p99.99 not comparable (beyond the histogram or no idle baseline)')
     elif test == 'RT-B3':
         d = rec['device_irqs_cpu2_cpu3']
+        pc = out / 'RT-B3-probe-cpus.txt'
+        probe = None
+        if pc.exists():
+            try:
+                probe = int(pc.read_text().split()[-1].split(',')[0].split('-')[0])
+            except (ValueError, IndexError):
+                probe = None
+        rec['probe_cpu'] = probe
         if d is None:
             reasons.append('interrupts not readable')
-        elif d:
-            reasons.append(f'{sum(sum(v) for v in d.values())} device interrupts on CPUs 2-3')
+        elif probe not in (2, 3):
+            reasons.append(f'probe CPU unknown ({probe}); {sum(sum(v) for v in d.values())} device interrupts on CPUs 2-3')
+        else:
+            on = sum(v[probe - 2] for v in d.values())
+            rec['device_irqs_probe_cpu'] = on
+            if on:
+                reasons.append(f'{on} device interrupts on the probe CPU {probe}')
         ip = out / 'RT-B3-iperf3.json'
         try:
             rec['iperf3_gbps'] = round(json.loads(ip.read_text())['end']['sum_received']['bits_per_second'] / 1e9, 3)
@@ -131,6 +155,11 @@ elif test in ('RT-B5', 'RT6'):
             reasons.append('plant run invalid (the plant woke late)')
     rec['pass'] = not reasons
 rec['reason'] = '; '.join(reasons) or None
+import os
+if os.environ.get('BENCH_RECORD_PRINT'):
+    # rescore.py: the record on stdout, nothing appended.
+    print(json.dumps(rec, sort_keys=True))
+    sys.exit(0)
 results.parent.mkdir(parents=True, exist_ok=True)
 with results.open('a') as f:
     f.write(json.dumps(rec, sort_keys=True) + '\n')
