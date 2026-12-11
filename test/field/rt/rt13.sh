@@ -15,7 +15,7 @@ set +e
 p=${1:?lane}; round=${2:-1}; REPS=${RT13_REPS:-3}; SECS=${RT13_SECONDS:-300}
 export PROBE_IMAGE=${PROBE_IMAGE_RIG:-10.0.2.2:5000/rt-probe:v2}
 out=$RT_RESULTS/rt13/$p-$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$out"
-exec > >(tee -a "$out/run.log") 2>&1
+exec > >(stdbuf -oL -eL tee -a "$out/run.log") 2>&1
 vm_stop_all; trap 'vm_stop_all' EXIT
 # Hard limit on the whole test, so a hang fails this line only.
 test_deadline ${RT_TEST_TIMEOUT:-7200} "$out"

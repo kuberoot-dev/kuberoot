@@ -19,7 +19,7 @@ set +e
 p=${1:?lane}; round=${2:-1}; PH=${RT10_PHASE_SECONDS:-300}
 export PROBE_IMAGE=${PROBE_IMAGE:-10.0.2.2:5000/rt-probe:v2}
 out=$RT_RESULTS/rt10/$p-$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$out"
-exec > >(tee -a "$out/run.log") 2>&1
+exec > >(stdbuf -oL -eL tee -a "$out/run.log") 2>&1
 rec() { python3 "$RT_SCRIPTS/record.py" RT10 "$p" "$round" "$1" "$2" "$out" "${@:3}"; }
 vm_stop_all
 trap 'vm_stop_all' EXIT
