@@ -23,6 +23,17 @@ def layouts():
         yield repo, tag, root, desc
 
 
+def blob(root, digest):
+    # A layout's blobs are blobs/sha256/<hex>, or files named in its
+    # digests.json (bulk-image.py's slots, written over in place).
+    names = root / 'digests.json'
+    if names.exists():
+        name = json.loads(names.read_text()).get(digest)
+        if name:
+            return root / name
+    return root / 'blobs/sha256' / digest[7:]
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.serve(False)
@@ -54,10 +65,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if r != repo:
                 continue
             if kind == 'manifests' and ref in (tag, desc['digest']):
-                data = (root / 'blobs/sha256' / desc['digest'][7:]).read_bytes()
+                data = blob(root, desc['digest']).read_bytes()
                 return self.reply(200, desc['mediaType'], data, desc['digest'], body)
             if kind == 'blobs' and ref.startswith('sha256:'):
-                f = root / 'blobs/sha256' / ref[7:]
+                f = blob(root, ref)
                 if f.is_file():
                     return self.reply(200, 'application/octet-stream', f.read_bytes(), ref, body)
         return self.reply(404, None, b'', None, body)

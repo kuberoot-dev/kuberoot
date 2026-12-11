@@ -4,9 +4,7 @@ dut_up() { # dut_up <product>
   local p=$1
   RUN=$RT_ROOT/run/dut
   vm_stop "$RUN" 2>/dev/null || true
-  # The run directory is this harness's own scratch clone: removed, not
-  # kept, or the disk fills within a day of runs.
-  rm -rf "$RUN"
+  # The run directory is reused; clone writes the new disk over the old.
   clone "$RT_GOLDEN/$p" "$RUN"
   cp "$RT_GOLDEN/$p/kubeconfig" "$RUN/kubeconfig"
   default_ns "$RUN/kubeconfig"
@@ -114,8 +112,8 @@ dut_repair() {
   esac
   gssh dut "sudo journalctl -u $unit -b --no-pager | grep -E 'Failed|failed|error' | tail -20" > "$out/kubelet-failure.txt" 2>&1 || true
   gssh dut "sudo ls -l /var/lib/kubelet/; sudo cat /var/lib/kubelet/memory_manager_state; echo; grep MemTotal /proc/meminfo" > "$out/kubelet-state-before-repair.txt" 2>&1 || true
-  gssh dut "sudo rm -f /var/lib/kubelet/memory_manager_state /var/lib/kubelet/cpu_manager_state && sudo systemctl restart $unit" || return 1
-  echo "removed /var/lib/kubelet/{memory,cpu}_manager_state and restarted $unit over SSH" > "$out/manual-repair.txt"
+  gssh dut "for f in memory_manager_state cpu_manager_state; do [ ! -e /var/lib/kubelet/\$f ] || sudo mv /var/lib/kubelet/\$f /var/lib/kubelet/\$f.cleared-\$(date +%s); done; sudo systemctl restart $unit" || return 1
+  echo "moved /var/lib/kubelet/{memory,cpu}_manager_state aside and restarted $unit over SSH" > "$out/manual-repair.txt"
   local t0=$SECONDS
   until_ok 600 kc get --raw /readyz || return 1
   # dut_up may have given up before it learned the node's name.

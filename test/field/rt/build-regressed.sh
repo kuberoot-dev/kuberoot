@@ -13,7 +13,9 @@ A=/work/alpine; B=$A/build-reg
 export TMPDIR=/work/tmp PATH=/work/go/bin:/work/bin:$PATH
 export GOFLAGS='-mod=mod -buildvcs=false -p=4' GOMODCACHE=$A/build/gomod GOCACHE=$A/build/gocache
 mkdir -p "$B"
-rm -rf "$B/src" && mkdir -p "$B/src" && tar -xzf "$src_tar" -C "$B/src"
+# lib.sh for trash(); not pinned: the build uses every CPU of the pod.
+RT_PIN=0 source "$(dirname "$0")/lib.sh"
+trash "$B/src"; mkdir -p "$B/src" && tar -xzf "$src_tar" -C "$B/src"
 cd "$B/src"
 sed -i 's|^CONFIG_CMDLINE=.*|CONFIG_CMDLINE="irqaffinity=0-1 skew_tick=1"|' distros/rt/kernel.config
 printf 'CONFIG_SLUB_DEBUG=y\nCONFIG_SLUB_DEBUG_ON=y\n' >> distros/rt/kernel.config
@@ -28,12 +30,12 @@ scripts/build-binaries.sh amd64
 scripts/build-rt-tests.sh amd64
 # build-rootfs.sh runs in the Alpine chroot, which sees /build only: run it
 # on this tree through a bind-free copy under the chroot.
-rm -rf "$A/build/src-reg" && rsync -a --exclude 'linux-*' --exclude 'drbd-*' --exclude 'rt-tests-*' "$B/src/" "$A/build/src-reg/"
-rm -rf "$A/build/out-reg" && cp -a "$B/out" "$A/build/out-reg"
+trash "$A/build/src-reg"; rsync -a --exclude 'linux-*' --exclude 'drbd-*' --exclude 'rt-tests-*' "$B/src/" "$A/build/src-reg/"
+trash "$A/build/out-reg"; cp -a "$B/out" "$A/build/out-reg"
 chroot "$A" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root CURL_HOME=/build \
   WORK=/build KUBEROOT_OUT=/build/out-reg KUBEROOT_VERSION="$version" KUBEROOT_DISTRO=rt KUBEROOT_ARCH=amd64 \
   sh -c 'cd /build/src-reg && sh scripts/build-rootfs.sh amd64'
-rm -rf "$B/out" && cp -a "$A/build/out-reg" "$B/out"
+trash "$B/out"; cp -a "$A/build/out-reg" "$B/out"
 scripts/build-initramfs.sh amd64
 echo "$version" > "$B/out/amd64/VERSION"
 scripts/build-bundle.sh amd64

@@ -26,6 +26,8 @@ mkdir -p "$out"
 exec > >(tee -a "$out/run.log") 2>&1
 vm_stop_all
 trap 'vm_stop_all' EXIT
+# Hard limit on the whole test, so a hang fails this line only.
+test_deadline ${RT_TEST_TIMEOUT:-9000} "$out"
 
 log "$p: boot"
 if ! dut_up "$p"; then

@@ -91,8 +91,8 @@ gssh "$role" "sudo LANE=$lane RT_KARGS='$kargs' bash /tmp/product.sh after-reboo
 gssh "$role" 'uname -a; cat /proc/cmdline' | tee "$d/kernel.txt"
 # The product script leaves the admin kubeconfig (server rewritten to the
 # forwarded 127.0.0.1:16443) and its versions in the field user's home.
-gssh "$role" 'test -f kubeconfig && cat kubeconfig' > "$d/kubeconfig" || rm -f "$d/kubeconfig"
-gssh "$role" 'test -f product.json && cat product.json' > "$d/product.json" || rm -f "$d/product.json"
+gssh "$role" 'test -f kubeconfig && cat kubeconfig' > "$d/kubeconfig" || mv "$d/kubeconfig" "$d/kubeconfig.failed"
+gssh "$role" 'test -f product.json && cat product.json' > "$d/product.json" || mv "$d/product.json" "$d/product.json.failed"
 log "$p: power off"
 gssh "$role" 'sudo systemctl poweroff' || true
 for _ in $(seq 1 60); do kill -0 "$(cat "$d/pid")" 2>/dev/null || break; sleep 2; done

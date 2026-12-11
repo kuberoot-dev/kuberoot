@@ -3,7 +3,7 @@
 # node's LatencyTest catches it, and the node goes back to its previous
 # release through the node API. Everything through kubectl.
 source /work/field-rt/scripts/lib.sh
-NA=$RT_GOLDEN/kuberoot/trust/admin.kubeconfig
+NA=$RT_GOLDEN/${SCENE_LANE:-kuberoot}/trust/admin.kubeconfig
 nk() { kubectl --kubeconfig "$NA" --server https://127.0.0.1:15000 --request-timeout=20s "$@"; }
 k() { kubectl --kubeconfig "$SCENE_KUBECONFIG" --request-timeout=20s "$@"; }
 gate() { # gate <name>: a 60 s LatencyTest with a 200 µs limit, under load
@@ -27,6 +27,12 @@ until nk get bootentries -o jsonpath='{range .items[?(@.status.booted==true)]}{.
 show nk get bootentries
 until k -n rt-field get pod load -o jsonpath='{.status.containerStatuses[0].ready}' 2>/dev/null | grep -q true; do sleep 10; done
 gate on-b
+# The scene tells what happened: it goes back only when B's test failed,
+# and a run where A failed or B passed ends with exit 1 (not the story).
+pa=$(nk get latencytest on-a -o jsonpath='{.status.phase}'); pb=$(nk get latencytest on-b -o jsonpath='{.status.phase}')
+if [ "$pa" != Succeeded ] || [ "$pb" != Failed ]; then
+  echo "# on-a $pa, on-b $pb: not the regression this scene shows"; exit 1
+fi
 echo; echo "# the limit was crossed: back to the previous release"
 old=$(nk get bootentries --no-headers -o custom-columns=N:.metadata.name,B:.status.booted | awk '$2 != "true" {print $1}')
 show nk patch bootentry "$old" --type merge -p '{"spec":{"preferred":true}}'

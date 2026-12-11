@@ -44,10 +44,23 @@ guest_memory_ok() {
 
 # clone <golden dir> <run dir>: a fresh copy-on-write disk of a golden image
 # (qcow2 overlay on the golden raw disk) and a fresh copy of its UEFI vars.
+# trash <path...>: nothing on the stand is deleted; what is no longer
+# needed moves to /work/trash, named by its path and the time.
+trash() {
+  local p
+  mkdir -p /work/trash
+  for p in "$@"; do
+    [ ! -e "$p" ] || mv "$p" "/work/trash/$(echo "${p#/work/}" | tr / _)-$(date +%s%N)"
+  done
+}
+
+# clone <golden dir> <run dir>: a fresh copy-on-write disk over the golden
+# image. The run directory is reused from run to run: qemu-img writes the
+# new overlay over the old one in place, so the disk does not fill with
+# clones (serial.log keeps every boot).
 clone() {
   local g=$1 d=$2
   mkdir -p "$d"
-  rm -f "$d/disk.qcow2"
   qemu-img create -q -f qcow2 -F raw -b "$g/disk.raw" "$d/disk.qcow2"
   cp "$g/vars.fd" "$d/vars.fd"
   cp "$g/product.json" "$d/product.json" 2>/dev/null || true
@@ -103,6 +116,13 @@ vm_start() {
   # on idle vCPUs. Applies to every product alike (RT_CPU_PM=0 turns it off).
   local pm=()
   [ "${RT_CPU_PM:-1}" = 0 ] || pm=(-overcommit cpu-pm=on)
+  # RT_PREALLOC=1: the guest's RAM allocated at start, so no vCPU thread
+  # faults host memory in while a test runs.
+  [ "${RT_PREALLOC:-0}" = 0 ] || pm+=(-mem-prealloc)
+  # RT_MEMLOCK=1: QEMU locks all its memory, the guest's RAM and its own
+  # code, so host reclaim under the pod's memory limit cannot take a page a
+  # vCPU thread then has to fault back in.
+  [ "${RT_MEMLOCK:-0}" = 0 ] || pm+=(-overcommit mem-lock=on)
   "${launch[@]}" -name "rt-$role" -enable-kvm -cpu host -smp "$smp" -m "$mem" -machine q35 \
     -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE" -drive "if=pflash,format=raw,file=$d/vars.fd" \
     "${drives[@]}" \
@@ -201,7 +221,7 @@ vm_stop() {
     for _ in $(seq 1 30); do kill -0 "$p" 2>/dev/null || break; sleep 1; done
     kill -9 "$p" 2>/dev/null || true
   done
-  rm -f "$d/pid"
+  [ ! -f "$d/pid" ] || mv "$d/pid" "$d/pid.stopped"
 }
 # vm_stop_all: every VM of the stand, whatever directory it runs from.
 vm_stop_all() {
@@ -223,6 +243,40 @@ gssh() {
 gscp() { # gscp <role> <local> <remote>
   scp -i "$RT_KEY" -P "${SSH_PORT[$1]}" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$2" "field@127.0.0.1:$3"
 }
+# wait_for <pid> <seconds>: waits for one background job, at most that
+# long, then kills it. A bare `wait` also waits for the script's own
+# `exec > >(tee ...)`, which never ends: never use it.
+wait_for() {
+  local pid=$1 deadline=$((SECONDS + $2))
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ $SECONDS -ge $deadline ]; then
+      echo "wait_for: job $pid still running after $2 s, killed" >&2
+      kill "$pid" 2>/dev/null; sleep 5; kill -9 "$pid" 2>/dev/null; return 124
+    fi
+    sleep 2
+  done
+  wait "$pid" 2>/dev/null
+}
+
+# test_deadline <seconds> [evidence dir]: a hard limit on the whole test
+# script. When it passes, the script gets SIGTERM (its EXIT trap stops the
+# VMs), the evidence directory gets a stand-fault.txt, and the queue moves
+# to its next line.
+test_deadline() {
+  local secs=$1 dir=${2:-} me=$$
+  # The watchdog ends with the script (checked every 10 s), so it never
+  # signals a later process that got the same PID.
+  ( end=$((SECONDS + secs))
+    while [ $SECONDS -lt $end ]; do kill -0 "$me" 2>/dev/null || exit 0; sleep 10; done
+    [ -z "$dir" ] || echo "stand fault: the test passed its hard limit of $secs s and was stopped at $(date -u +%FT%TZ)" > "$dir/stand-fault.txt"
+    # SIGTERM runs the script's EXIT trap, which stops its VMs; the queue
+    # may start the next test right after, so nothing here touches VMs.
+    kill -TERM "$me" 2>/dev/null
+    for _ in 1 2 3 4 5 6; do kill -0 "$me" 2>/dev/null || exit 0; sleep 5; done
+    kill -9 "$me" 2>/dev/null ) > /dev/null 2>&1 &
+  RT_DEADLINE_PID=$!
+}
+
 until_ok() { # until_ok <seconds> <command...>
   local deadline=$((SECONDS + $1)); shift
   until "$@" >/dev/null 2>&1; do [ $SECONDS -lt $deadline ] || return 1; sleep 5; done
@@ -281,7 +335,6 @@ result() {
 plant_up() {
   local d=$RT_ROOT/run/plant
   vm_stop "$d" 2>/dev/null || true
-  rm -rf "$d"
   clone "$RT_GOLDEN/null" "$d"
   # Fresh firmware variables: the null image's saved boot entry names the
   # disk at the null VM's PCI address, and the plant's differs. Without

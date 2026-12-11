@@ -5,6 +5,7 @@
 set -euo pipefail
 S=$(cd "$(dirname "$0")" && pwd)
 F=/work/field-rt
+RT_PIN=0 source "$S/lib.sh"
 tag=${1:-v1}
 rt=${RT_TESTS_VERSION:-2.11}
 mkdir -p "$F/bin" "$F/probe"
@@ -18,7 +19,7 @@ fi
 gcc -O2 -Wall -static -o "$F/bin/p1" "$S/p1/p1.c" -lm
 gcc -O2 -Wall -static -o "$F/bin/rtcheck" "$S/p1/rtcheck.c"
 r=$F/probe/rootfs-$tag
-rm -rf "$r" "$F/probe/layout-$tag"
+trash "$r" "$F/probe/layout-$tag"
 mkdir -p "$r/bin" "$r/usr/bin" "$r/tmp" "$r/proc" "$r/sys" "$r/dev" "$r/etc"
 cp "$(command -v busybox)" "$r/bin/busybox"
 for a in $(busybox --list); do [ "$a" = busybox ] || ln -s busybox "$r/bin/$a"; done
