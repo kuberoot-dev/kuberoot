@@ -26,14 +26,20 @@ test_deadline ${RT_TEST_TIMEOUT:-5400} "$out"
 rec() { python3 "$RT_SCRIPTS/record.py" RT11 "$p" "$round" "$1" "$2" "$out" "${@:3}"; }
 dut_up "$p" || { echo boot > "$out/boot-failure.txt"; dut_repair "$p" "$out" || { rec 0 "cluster did not come up"; exit 1; }
   kc get ns rt-field >/dev/null 2>&1 || kc create ns rt-field >/dev/null; kc label ns rt-field --overwrite pod-security.kubernetes.io/enforce=privileged >/dev/null; until_ok 180 kc -n rt-field get serviceaccount default; }
+log "$p: the node is up"
 cp "$RUN/product.json" "$out/product.json" 2>/dev/null
 case "$p" in kuberoot) ifc=eth1 ;; talos*) ifc=enp0s3 ;; *) ifc=l2 ;; esac
+log "$p: starting the plant"
 plant_up
+log "$p: copying the slave simulator to the plant"
 gscp plant "$RT_ROOT/bin/network_simulator" /tmp/network_simulator
 gssh plant 'mkdir -p /tmp/ec'
 for f in ecat402-drive.json ecat402-drive.xml; do gscp plant "$RT_ROOT/ethercat/slave_configs/$f" "/tmp/ec/$f"; done
+log "$p: starting the slave simulator"
 gssh plant 'cd /tmp/ec && sudo nohup taskset -c 1 chrt -f 80 /tmp/network_simulator -i l2 -s ecat402-drive.json > /tmp/ec/sim.log 2>&1 < /dev/null & sleep 2; tail -3 /tmp/ec/sim.log'
+log "$p: the slave simulator is running"
 master() { # master <label> <cycle us>
+  log "$p: master $1 at $2 us: starting"
   kc -n rt-field delete pod ecm --ignore-not-found --wait=true >/dev/null 2>&1
   kc -n rt-field apply -f - >/dev/null <<YAML
 apiVersion: v1
