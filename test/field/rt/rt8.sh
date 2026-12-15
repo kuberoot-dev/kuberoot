@@ -75,7 +75,8 @@ spec:
 YAML
     until_ok 300 kc -n rt-field exec load -- true
     # RT-B3's network and disk load: an iperf3 server on the node's network
-    # fed from the plant, and fio writing to the node's disk.
+    # fed from the plant, and fio writing to the node's disk. Small CPU
+    # requests leave room for the gate's whole CPU on the smallest node.
     kc -n rt-field apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Pod
@@ -86,7 +87,7 @@ spec:
   - name: iperf
     image: $PROBE_IMAGE
     command: [/usr/bin/iperf3, -s]
-    resources: {requests: {cpu: 100m, memory: 64Mi}}
+    resources: {requests: {cpu: 10m, memory: 64Mi}}
 ---
 apiVersion: v1
 kind: Pod
@@ -96,7 +97,7 @@ spec:
   - name: fio
     image: $PROBE_IMAGE
     command: [/usr/bin/fio, --name=rw, --filename=/data/fio.bin, --size=256M, --rw=randwrite, --bs=4k, --direct=1, --ioengine=psync, --time_based, --runtime=86400]
-    resources: {requests: {cpu: 100m, memory: 128Mi}}
+    resources: {requests: {cpu: 10m, memory: 128Mi}}
     volumeMounts: [{name: data, mountPath: /data}]
   volumes:
   - name: data
@@ -137,7 +138,9 @@ PY
   else
     probe_pod ct 1 /bin/sh -c "c=\$(awk '/Cpus_allowed_list/{print \$2}' /proc/self/status); cyclictest --mlockall --policy=fifo --priority=95 --interval=1000 --threads -a \$c --mainaffinity=\$c --duration=${GATE_S}s --histogram=10000 --quiet --json=/tmp/ct.json >/dev/null 2>&1; echo '#JSON'; cat /tmp/ct.json"
     pod_wait_done ct $((GATE_S + 600)) >/dev/null
-    kc -n rt-field logs ct 2>/dev/null | sed -n '/^#JSON$/,$p' | tail -n +2 > "$out/gate-$label-ct.json"
+    kc -n rt-field logs ct > "$out/gate-$label-ct.log" 2>&1
+    sed -n '/^#JSON$/,$p' "$out/gate-$label-ct.log" | tail -n +2 > "$out/gate-$label-ct.json"
+    [ -s "$out/gate-$label-ct.json" ] || kc -n rt-field describe pod ct >> "$out/gate-$label-ct.log" 2>&1
     kc -n rt-field delete pod ct --wait=true >/dev/null 2>&1
     load off
     maxus=$(python3 "$RT_SCRIPTS/ct-summary.py" "$out/gate-$label-ct.json" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["all"]["max"])' 2>/dev/null)
@@ -179,8 +182,8 @@ log "$p: baseline A: max ${mA:-none} us; the gate on B must catch $LIMIT us"
 T0=$SECONDS
 case "$p" in
   kuberoot)
-    rel=$(cat /work/images/kuberoot-rt/VERSION)
     b=$(ls /work/images/kuberoot-rt-regressed/*.tar | head -1)
+    rel=$(basename "$b" -amd64.tar); rel=${rel#kuberoot-}
     ( cd "$(dirname "$b")" && exec python3 -m http.server -b 127.0.0.1 8088 ) > "$out/http.log" 2>&1 & HTTP=$!
     sha=$(sha256sum "$b" | cut -d' ' -f1)
     nk create -f - >/dev/null <<YAML
@@ -189,12 +192,16 @@ kind: Upgrade
 metadata: {name: to-regressed}
 spec: {url: "http://10.0.2.2:8088/$(basename "$b")", sha256: "$sha", reboot: true}
 YAML
-    until_ok 1800 sh -c "kubectl --kubeconfig $RT_GOLDEN/kuberoot/trust/admin.kubeconfig --server https://127.0.0.1:15000 get bootentries -o jsonpath='{range .items[?(@.status.booted==true)]}{.status.release}{end}' | grep -q regressed"
+    until_ok 1800 sh -c "kubectl --kubeconfig $RT_GOLDEN/kuberoot/trust/admin.kubeconfig --server https://127.0.0.1:15000 get bootentries -o jsonpath='{range .items[?(@.status.booted==true)]}{.status.release}{end}' | grep -qx '$rel'"
     ;;
   talos*)
     s=$(curl -fsSL -X POST --data-binary $'customization:\n  extraKernelArgs: [preempt=none]\n' https://factory.talos.dev/schematics | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
     tc upgrade --image "factory.talos.dev/metal-installer/$s:v1.14.7" --wait=false > "$out/talos-upgrade.txt" 2>&1
     sleep 60
+    # The upgrade sequence stops after the install when the node cannot
+    # cordon itself, so the new image needs a reboot of its own.
+    until_ok 300 tc version
+    cmdline | grep -qw preempt=none || { tc reboot --wait=false >> "$out/talos-upgrade.txt" 2>&1; sleep 60; }
     ;;
   *)
     gssh dut 'sudo bash -s regress' < "$RT_SCRIPTS/rt8-linux.sh" > "$out/regress.txt" 2>&1
