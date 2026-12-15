@@ -30,6 +30,16 @@ spec:
       # last (cmd/kinit/sharedcpu.go).
       strict-cpu-reservation: "true"
     reservedSystemCPUs: "0-1"
+    # When the kubelet gives a CPU to a Guaranteed pod, the pods of the
+    # shared pool keep that CPU in their cpusets until the CPU manager next
+    # reconciles, every 10 s by default. In that window their work runs on
+    # the CPU the new pod now holds, and the disk I/O it issues there is
+    # completed on that CPU too, since a virtio or NVMe queue built for one
+    # isolated CPU raises its interrupt on it (isolcpus=managed_irq cannot
+    # move it). The field tests counted 2-23 thousand such interrupts on the
+    # measured CPU within the first seconds of a loaded run. Reconciling
+    # every second shortens the window to at most a second.
+    cpuManagerReconcilePeriod: 1s
     # Memory of such pods from the NUMA node of their CPUs.
     memoryManagerPolicy: Static
     reservedMemory:

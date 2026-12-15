@@ -57,6 +57,10 @@ func TestRTProfileKubelet(t *testing.T) {
 	if cfg["reservedSystemCPUs"] != "0-1" {
 		t.Fatalf("the rt kubelet keeps CPUs %v for the node", cfg["reservedSystemCPUs"])
 	}
+	// The shared pool leaves a CPU given to a Guaranteed pod within a second.
+	if cfg["cpuManagerReconcilePeriod"] != "1s" {
+		t.Fatalf("the rt kubelet reconciles CPU sets every %v", cfg["cpuManagerReconcilePeriod"])
+	}
 }
 
 func TestEdgeProfileKubelet(t *testing.T) {
