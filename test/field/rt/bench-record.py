@@ -51,7 +51,7 @@ def ct(t):
         return None
 
 
-def irq_delta(t):
+def irq_delta(t, kind=''):
     """Device interrupts (numbered IRQs) on CPU 2 and CPU 3 during the test."""
     def read(name):
         f = out / name
@@ -68,7 +68,7 @@ def irq_delta(t):
                 continue
             d[x[0].rstrip(':') + ' ' + x[-1]] = [int(v) for v in x[1:1 + ncpu]]
         return d
-    a, b = read(f'{t}-irqs-before.txt'), read(f'{t}-irqs-after.txt')
+    a, b = read(f'{t}-irqs{kind}-before.txt'), read(f'{t}-irqs{kind}-after.txt')
     if a is None or b is None:
         return None
     out_ = {}
@@ -100,7 +100,13 @@ elif test in ('RT-B1', 'RT-B2', 'RT-B3', 'RT-B4'):
     rec['samples'] = a.get('samples')
     rec['host_noise'] = {'pod_cpu_stat_delta': load(f'{test}-cpustat.json', {})}
     rec['quota_throttled'] = (rec['host_noise']['pod_cpu_stat_delta'] or {}).get('nr_throttled', 0) > 0
-    rec['device_irqs_cpu2_cpu3'] = irq_delta(test)
+    # While the probe held its CPU (read by the probe), and around the
+    # probe's whole life (read by the observer), which also counts the
+    # shared pool running there before and after.
+    held = irq_delta(test, '-held')
+    rec['device_irqs_cpu2_cpu3_around'] = irq_delta(test)
+    rec['device_irqs_cpu2_cpu3'] = held if held is not None else rec['device_irqs_cpu2_cpu3_around']
+    rec['device_irqs_window'] = 'held' if held is not None else 'around' 
     lf = out / f'{test}-load-cpus.txt'
     if lf.exists():
         rec['load_cpus'] = lf.read_text().strip()

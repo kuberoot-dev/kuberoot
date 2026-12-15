@@ -13,6 +13,7 @@
 #   RT-B5  P1 at 1 kHz and 4 kHz, idle and under the RT-B2 load
 #   RT6    P1 at 1 kHz under the RT-B4 churn
 # Measurement slots: BENCH_SECONDS (300) for cyclictest, P1_SECONDS (180).
+# BENCH_UNTIL=RT-B3 stops after RT-B3.
 # Usage: rt-bench.sh <lane> <round> <order>
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -58,13 +59,18 @@ YAML
 until_ok 300 kc -n rt-field exec observer -- true
 irqs() { kc -n rt-field exec observer -- cat /proc/interrupts > "$1" 2>/dev/null || true; }
 
+# Container runtimes mask /proc/interrupts, so the probe reads the same
+# counts from /sys/kernel/irq in /proc/interrupts' layout: a line of one
+# column per CPU, then "<irq>: <count per CPU> <first action>".
+IRQSNAP="irqsnap() { tr , ' ' < /sys/kernel/irq/0/per_cpu_count; for d in /sys/kernel/irq/*; do a=\$(cut -d, -f1 \$d/actions); echo \${d##*/}: \$(tr , ' ' < \$d/per_cpu_count) \${a:--}; done; }"
 # measure <test id>: cyclictest from a Guaranteed pod on one whole CPU,
-# with kuberoot's LatencyTest arguments; JSON and the pod's CPU kept.
+# with kuberoot's LatencyTest arguments; JSON, the pod's CPU and the
+# interrupts it saw while holding that CPU kept.
 measure() {
   local t=$1
   irqs "$out/$t-irqs-before.txt"
   local before; before=$(pod_cpustat)
-  probe_pod ct 1 /bin/sh -c "c=\$(awk '/Cpus_allowed_list/{print \$2}' /proc/self/status); echo cpus=\$c >&2; cyclictest --mlockall --policy=fifo --priority=95 --interval=1000 --threads -a \$c --mainaffinity=\$c --duration=${SECS}s --histogram=10000 --quiet --json=/tmp/ct.json >/dev/null 2>/tmp/ct.err; echo rc=\$? >&2; cat /tmp/ct.err >&2; echo '#JSON'; cat /tmp/ct.json"
+  probe_pod ct 1 /bin/sh -c "$IRQSNAP; c=\$(awk '/Cpus_allowed_list/{print \$2}' /proc/self/status); echo cpus=\$c >&2; irqsnap > /tmp/i0; cyclictest --mlockall --policy=fifo --priority=95 --interval=1000 --threads -a \$c --mainaffinity=\$c --duration=${SECS}s --histogram=10000 --quiet --json=/tmp/ct.json >/dev/null 2>/tmp/ct.err; echo rc=\$? >&2; irqsnap > /tmp/i1; cat /tmp/ct.err >&2; echo '#IRQ0'; cat /tmp/i0; echo '#IRQ1'; cat /tmp/i1; echo '#JSON'; cat /tmp/ct.json"
   # Where the load runs once the probe holds its CPU (the shared pool
   # shrinks when a CPU is given out).
   sleep 15
@@ -75,6 +81,11 @@ measure() {
   irqs "$out/$t-irqs-after.txt"
   kc -n rt-field logs ct > "$out/$t-ct.log" 2>&1 || true
   sed -n '/^#JSON$/,$p' "$out/$t-ct.log" | tail -n +2 > "$out/$t-cyclictest.json"
+  # Interrupts while the probe held its CPU, read by the probe itself: the
+  # outer snapshots also count the time before the CPU was given to it and
+  # after it gave the CPU back, when the shared pool runs there by right.
+  sed -n '/^#IRQ0$/,/^#IRQ1$/p' "$out/$t-ct.log" | sed '1d;$d' > "$out/$t-irqs-held-before.txt"
+  sed -n '/^#IRQ1$/,/^#JSON$/p' "$out/$t-ct.log" | sed '1d;$d' > "$out/$t-irqs-held-after.txt"
   kc -n rt-field delete pod ct --wait=true >/dev/null 2>&1 || true
 }
 # load_on: the housekeeping load pod (Burstable).
@@ -155,6 +166,8 @@ measure RT-B3
 wait $ip || true
 kc -n rt-field delete pod fio iperf --grace-period=0 --wait=true >/dev/null 2>&1 || true
 python3 "$RT_SCRIPTS/bench-record.py" "$p" "$out" "$round" "$order" RT-B3
+# BENCH_UNTIL=RT-B3 re-measures RT-B1..RT-B3 alone.
+[ "${BENCH_UNTIL:-}" != RT-B3 ] || { log "$p: stopped after RT-B3 (BENCH_UNTIL)"; exit 0; }
 
 log "$p: RT-B4 Kubernetes churn"
 taskset -c "$PIN_LOAD" "$RT_SCRIPTS/churn.sh" "$RUN/kubeconfig" "$out/RT-B4-churn.log" &
