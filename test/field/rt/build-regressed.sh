@@ -1,11 +1,13 @@
 #!/bin/bash
-# RT8's planted regression for kuberoot rt: the same sources with the CPU
-# isolation dropped from the kernel's built-in command line (no nohz_full,
-# rcu_nocbs or isolcpus=managed_irq) and the slab allocator's debugging
-# switched on (CONFIG_SLUB_DEBUG_ON, the OSADL case of a distribution
-# config left with slab debugging). Built in its own build directory and
-# signed with the stand's release key, so the node accepts it as an
-# ordinary upgrade. Run it while nothing is measured: it uses every CPU.
+# RT8's planted regression for kuberoot rt: the same sources built with the
+# kernel an upgrade should never bring to a real-time node, the gross case
+# a gate has to catch. The kernel is not fully preemptible (PREEMPT_NONE in
+# place of PREEMPT_RT, no NO_HZ_FULL), its built-in command line is empty,
+# so neither CPU isolation nor interrupt affinity survives, and the slab
+# allocator's debugging is on (CONFIG_SLUB_DEBUG_ON, the OSADL case of a
+# distribution config left with slab debugging). Built in its own build
+# directory and signed with the stand's release key, so the node accepts it
+# as an ordinary upgrade. Run it while nothing is measured: it uses every CPU.
 # Usage: build-regressed.sh <source tarball> <version>
 set -euo pipefail
 src_tar=${1:?}; version=${2:?}
@@ -17,9 +19,11 @@ mkdir -p "$B"
 RT_PIN=0 source "$(dirname "$0")/lib.sh"
 trash "$B/src"; mkdir -p "$B/src" && tar -xzf "$src_tar" -C "$B/src"
 cd "$B/src"
-sed -i 's|^CONFIG_CMDLINE=.*|CONFIG_CMDLINE="irqaffinity=0-1 skew_tick=1"|' distros/rt/kernel.config
+sed -i -e 's|^CONFIG_PREEMPT_RT=y|# CONFIG_PREEMPT_RT is not set\nCONFIG_PREEMPT_NONE=y|' \
+  -e 's|^CONFIG_NO_HZ_FULL=y|# CONFIG_NO_HZ_FULL is not set\nCONFIG_NO_HZ_IDLE=y|' \
+  -e 's|^CONFIG_CMDLINE_BOOL=y|# CONFIG_CMDLINE_BOOL is not set|' -e '/^CONFIG_CMDLINE=/d' distros/rt/kernel.config
 printf 'CONFIG_SLUB_DEBUG=y\nCONFIG_SLUB_DEBUG_ON=y\n' >> distros/rt/kernel.config
-grep -E 'CONFIG_CMDLINE=|SLUB_DEBUG' distros/rt/kernel.config
+grep -E 'PREEMPT|NO_HZ|CMDLINE|SLUB_DEBUG' distros/rt/kernel.config
 export WORK=$B KUBEROOT_OUT=$B/out KUBEROOT_KEYS=$A/build/keys KUBEROOT_VERSION=$version KUBEROOT_DISTRO=rt KUBEROOT_ARCH=amd64 CURL_HOME=$A/build JOBS=${JOBS:-8}
 mkdir -p "$B/out/amd64" "$B/cache"
 # Everything but the kernel is the normal build's.
