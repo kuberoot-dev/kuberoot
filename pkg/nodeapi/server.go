@@ -114,6 +114,10 @@ type Options struct {
 	// CPUs made a scheduling domain of their own; pods are read with
 	// RoutesKubeconfig.
 	DeadlinePods bool
+	// CPUHandover moves the containers of the kubelet's shared pool off CPUs
+	// given to a container as that container is created, through containerd's
+	// NRI, instead of at the CPU manager's next reconcile.
+	CPUHandover bool
 	// RoutesKubeconfig reads the nodes to route pod subnets between them.
 	RoutesKubeconfig string
 
@@ -306,6 +310,9 @@ func Run(ctx context.Context, o Options) error {
 		if o.VMNetworkKubeconfig != "" {
 			go vms.runNetwork(ctx, o.VMNetworkKubeconfig, net.ParseIP(o.Advertise))
 		}
+	}
+	if o.CPUHandover {
+		go runCPUHandover(ctx)
 	}
 	if o.DeadlinePods && o.RoutesKubeconfig != "" {
 		go syncDeadlines(ctx, o.RoutesKubeconfig, o.NodeName)

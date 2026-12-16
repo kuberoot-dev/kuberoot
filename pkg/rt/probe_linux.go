@@ -114,10 +114,6 @@ func runDeadline(ctx context.Context, s node.LatencyTestSpec) ([]Tally, error) {
 	return st, nil
 }
 
-// KubeletCPUManagerState is where the kubelet's CPU manager keeps the CPUs
-// it gave containers.
-var KubeletCPUManagerState = "/var/lib/kubelet/cpu_manager_state"
-
 // KubeletAssignedCPUs are the CPUs the static CPU manager gave containers.
 func KubeletAssignedCPUs() []int {
 	var state struct {
