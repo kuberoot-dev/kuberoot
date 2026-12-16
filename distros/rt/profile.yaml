@@ -37,8 +37,10 @@ spec:
     # completed on that CPU too, since a virtio or NVMe queue built for one
     # isolated CPU raises its interrupt on it (isolcpus=managed_irq cannot
     # move it). The field tests counted 2-23 thousand such interrupts on the
-    # measured CPU within the first seconds of a loaded run. Reconciling
-    # every second shortens the window to at most a second.
+    # measured CPU within the first seconds of a loaded run. The node agent
+    # (--cpu-handover) narrows the shared pool through containerd's NRI as
+    # the new container is created, which closes the window; reconciling
+    # every second bounds it when the agent is not connected.
     cpuManagerReconcilePeriod: 1s
     # Memory of such pods from the NUMA node of their CPUs.
     memoryManagerPolicy: Static
@@ -120,6 +122,7 @@ spec:
         - '{{if eq .Store.Kind "etcd"}}--etcd{{end}}'
         - --latency-tests
         - --deadline-pods
+        - --cpu-handover
         - --ptp-clocks
       - name: containerd
         args: [/usr/bin/containerd, --config, /etc/containerd/config.toml]
@@ -308,6 +311,7 @@ spec:
         - --pod-network={{.Net.PodNetwork}}
         - --latency-tests
         - --deadline-pods
+        - --cpu-handover
         - --ptp-clocks
       - name: containerd
         args: [/usr/bin/containerd, --config, /etc/containerd/config.toml]
