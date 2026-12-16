@@ -75,7 +75,7 @@ measure() {
   # shrinks when a CPU is given out).
   sleep 15
   kc -n rt-field get pod load >/dev/null 2>&1 && kc -n rt-field exec load -- sh -c 'for t in /proc/[0-9]*; do grep -h Cpus_allowed_list $t/status 2>/dev/null; done | sort | uniq -c' > "$out/$t-load-cpus.txt" 2>&1
-  kc -n rt-field exec ct -- sh -c 'grep Cpus_allowed_list /proc/1/status' > "$out/$t-probe-cpus.txt" 2>&1
+  kc -n rt-field exec ct -- sh -c 'grep Cpus_allowed_list /proc/1/status' > "$out/$t-probe-cpus.txt" 2>&1 || true
   pod_wait_done ct $((SECS + 600)) > "$out/$t-phase.txt" || true
   cpustat_delta "$before" "$(pod_cpustat)" > "$out/$t-cpustat.json"
   irqs "$out/$t-irqs-after.txt"
@@ -126,7 +126,8 @@ log "$p: RT-B3 network and disk load"
 plant_up
 gssh plant 'command -v iperf3 >/dev/null || sudo apt-get install -y -qq iperf3 >/dev/null' || true
 # The iperf3 server is a Burstable pod on the node's network: the only
-# whole CPU a pod can get is the one cyclictest takes.
+# whole CPU a pod can get is the one cyclictest takes. The load pods ask for
+# little CPU so that whole CPU fits on the smallest node (CentOS).
 kc -n rt-field apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Pod
@@ -139,7 +140,7 @@ spec:
     imagePullPolicy: IfNotPresent
     command: [/usr/bin/iperf3, -s]
     resources:
-      requests: {cpu: 100m, memory: 64Mi}
+      requests: {cpu: 10m, memory: 64Mi}
 YAML
 until_ok 300 kc -n rt-field exec iperf -- true
 kc -n rt-field apply -f - >/dev/null <<YAML
@@ -153,7 +154,7 @@ spec:
     imagePullPolicy: IfNotPresent
     command: [/usr/bin/fio, --name=rw, --filename=/data/fio.bin, --size=256M, --rw=randwrite, --bs=4k, --direct=1, --ioengine=psync, --time_based, --runtime=86400]
     resources:
-      requests: {cpu: 100m, memory: 128Mi}
+      requests: {cpu: 10m, memory: 128Mi}
     volumeMounts: [{name: data, mountPath: /data}]
   volumes:
   - name: data
