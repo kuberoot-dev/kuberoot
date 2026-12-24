@@ -319,6 +319,7 @@ func Run(ctx context.Context, o Options) error {
 	}
 	if o.RoutesKubeconfig != "" {
 		go syncAlternativeLabels(ctx, kinit, o.RoutesKubeconfig, o.NodeName)
+		go syncNetworkPolicyCondition(ctx, o.RoutesKubeconfig, o.NodeName, o.PodNetwork)
 		_, podRange, _ := net.ParseCIDR(o.PodCIDR)
 		if o.PodNetwork != PodNetworkNone {
 			go syncRoutes(ctx, o.RoutesKubeconfig, o.NodeName, podRange, o.PodNetwork, o.CNITemplate)

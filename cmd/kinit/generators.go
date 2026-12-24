@@ -53,7 +53,7 @@ var generators = map[string]func(roleContext) error{
 			return err
 		}
 		files := map[string]string{}
-		for _, user := range []string{"admin", "controller-manager", "scheduler", "kube-proxy", "kubelet-client", "node-api-delegation", "intents", "agent"} {
+		for _, user := range []string{"admin", "controller-manager", "scheduler", "kube-proxy", "kubelet-client", "node-api-delegation", "intents", "agent", "network-policy"} {
 			kc, err := kubeconfig(apiServer, "ca.crt", "kuberoot", user)
 			if err != nil {
 				return err
@@ -147,6 +147,11 @@ var generators = map[string]func(roleContext) error{
 			files["/etc/cni/kuberoot.conflist.tmpl"] = strings.Replace(cniConfig, "__MTU__", strconv.Itoa(podMTU(r.node.ip)), 1)
 		}
 		return writeFiles(files, dirs...)
+	},
+	// network-policy: hold pod connections until kuberoot-netpol judges them.
+	"network-policy": func(r roleContext) error {
+		loadPodHold(podNetworkMode, r.net.pod.String())
+		return nil
 	},
 	// kubelet: its configuration, with serving certificates from the cluster CA
 	// on the control plane and requested through the CSR API on members.

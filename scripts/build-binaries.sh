@@ -30,6 +30,11 @@ if [ "${KUBEROOT_STORE_LAB:-}" = 1 ]; then
   (cd "$ROOT" && GOOS=linux GOARCH=$ARCH CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$OUT/kuberoot-store" ./cmd/kuberoot-store)
 fi
 [ "${KUBEROOT_DISTRO:-edge}" = slim ] || "$ROOT/scripts/build-kubepkg.sh" "$ARCH"
+# The network policy enforcer, for the distributions that run it.
+rm -f "$OUT/kuberoot-netpol"
+if grep -q '/usr/bin/kuberoot-netpol' "$ROOT/distros/${KUBEROOT_DISTRO:-edge}/profile.yaml" 2>/dev/null; then
+  "$ROOT/scripts/build-netpol.sh" "$ARCH"
+fi
 if [ "${KUBEROOT_DISTRO:-edge}" = slim ]; then
   [ "$ARCH" != riscv64 ] || "$ROOT/scripts/build-kubernetes.sh" "$ARCH" kubectl
   "$ROOT/scripts/build-slim.sh" "$ARCH"

@@ -84,7 +84,10 @@ esac
 # The rt flavour's PTP clocks: the clock framework and the drivers of the
 # network cards that timestamp in hardware.
 [ "$KFLAVOUR" != rt ] || required="$required CONFIG_PTP_1588_CLOCK CONFIG_PPS CONFIG_PTP_1588_CLOCK_KVM CONFIG_E1000E CONFIG_IGB CONFIG_IGC CONFIG_IXGBE CONFIG_I40E CONFIG_ICE CONFIG_MLX5_CORE_EN"
-for opt in CONFIG_BLK_DEV_DM CONFIG_SWAP CONFIG_ZSMALLOC CONFIG_ZRAM CONFIG_ZRAM_BACKEND_LZ4 $required; do
+# Without the queue and its conntrack glue no network policy is enforced, and
+# the ruleset that holds pod traffic for a verdict does not load.
+netpol="CONFIG_NF_CONNTRACK_LABELS CONFIG_NETFILTER_NETLINK_QUEUE CONFIG_NETFILTER_NETLINK_GLUE_CT CONFIG_NFT_QUEUE CONFIG_BRIDGE_NETFILTER"
+for opt in $netpol CONFIG_BLK_DEV_DM CONFIG_SWAP CONFIG_ZSMALLOC CONFIG_ZRAM CONFIG_ZRAM_BACKEND_LZ4 $required; do
   grep -qx "$opt=y" "$O/.config" || {
     echo "$opt was asked for in the fragments and is not in the resulting config: a dependency of it is unmet" >&2
     exit 1

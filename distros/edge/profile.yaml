@@ -32,7 +32,7 @@ spec:
     fs.inotify.max_user_watches: "524288"
   roles:
     controlPlane:
-      generators: [node, cluster, etcd, containers, kubelet]
+      generators: [node, cluster, etcd, containers, network-policy, kubelet]
       addons: true
       packages: true
       services:
@@ -196,6 +196,17 @@ spec:
         - --nodeport-addresses=0.0.0.0/0,::/0
         - --cluster-cidr={{.Net.Pod}}
         - --hostname-override={{.Node.Name}}
+      # Enforces network policies on the bridge pod network. kinit holds every
+      # new pod connection for its verdict before any service starts
+      # (generator network-policy): while this is down, none opens. A CNI
+      # package (pod-network=none) brings an enforcer of its own.
+      - name: kuberoot-netpol
+        after: apiserver
+        when: '{{ne .Net.PodNetwork "none"}}'
+        args:
+        - /usr/bin/kuberoot-netpol
+        - --kubeconfig={{kube "network-policy.kubeconfig"}}
+        - --node-name={{.Node.Name}}
       # The center of a fleet, booted with kuberoot.fleet-center: nodes
       # behind NAT call it on 7443, it keeps FleetNodes and FleetRollouts.
       - name: kuberoot-fleet
@@ -244,7 +255,7 @@ spec:
         - '{{if .Boot.MirrorPlainHTTP}}--plain-http-registry={{.Boot.MirrorPlainHTTP}}{{end}}'
 
     worker:
-      generators: [node, member, containers, kubelet]
+      generators: [node, member, containers, network-policy, kubelet]
       services:
       - name: kuberoot-node
         args:
@@ -286,3 +297,15 @@ spec:
         - --nodeport-addresses=0.0.0.0/0,::/0
         - --cluster-cidr={{.Net.Pod}}
         - --hostname-override={{.Node.Name}}
+      # Enforces network policies on the bridge pod network. kinit holds every
+      # new pod connection for its verdict before any service starts
+      # (generator network-policy): while this is down, none opens. A CNI
+      # package (pod-network=none) brings an enforcer of its own.
+      - name: kuberoot-netpol
+        after: kubelet-cert
+        when: '{{ne .Net.PodNetwork "none"}}'
+        args:
+        - /usr/bin/kuberoot-netpol
+        # The node's own identity, as kube-proxy's.
+        - --kubeconfig={{kube "kube-proxy.kubeconfig"}}
+        - --node-name={{.Node.Name}}

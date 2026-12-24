@@ -1,0 +1,72 @@
+name: e2e-network-policy
+# Network policies on a single edge node (hack/e2e/network-policy.sh): the
+# image of the pull request, installed on a QEMU/KVM machine and attacked
+# from its own pods, the enforcer killed and the power cut meanwhile.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - build/netpol/**
+      - build/components.env
+      - cmd/kinit/**
+      - pkg/nodeapi/networkpolicy.go
+      - distros/edge/**
+      - kernel/**
+      - scripts/build-*.sh
+      - hack/e2e/network-policy.sh
+      - hack/e2e/build-image.sh
+      - .github/workflows/e2e-network-policy.yml
+permissions:
+  contents: read
+concurrency:
+  group: e2e-network-policy-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: work directory
+        run: sudo mkdir -p /mnt/work/out/amd64 /mnt/work/keys /mnt/stand /mnt/tmp && sudo chown -R "$USER" /mnt/work /mnt/stand /mnt/tmp && df -h / /mnt
+      # The same kernel cache as e2e-etcd's, by the same key.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /mnt/work/out/amd64/vmlinuz.efi
+            /mnt/work/out/amd64/kernel.config
+            /mnt/work/out/amd64/kernel.flavour
+            /mnt/work/out/amd64/modules
+          key: kernel-amd64-${{ hashFiles('kernel/**', 'scripts/build-kernel.sh', 'scripts/build-drbd.sh', 'scripts/kernel-flavour.sh') }}
+      - uses: actions/cache@v4
+        with:
+          path: /mnt/work/cache
+          key: downloads-amd64-${{ hashFiles('build/components.env') }}
+      - name: build
+        run: |
+          hack/e2e/build-image.sh . /mnt/work "0.0.0-netpol.$(git rev-parse --short=7 HEAD)"
+          sudo chown -R "$USER" /mnt/work/out
+      - name: tools
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y qemu-system-x86 qemu-utils ovmf >/dev/null
+      - name: attack
+        env:
+          TMPDIR: /mnt/tmp
+        run: hack/e2e/network-policy.sh /mnt/work/out/amd64 /mnt/stand
+      - if: always()
+        run: cat /mnt/stand/summary.log >>"$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: network-policy
+          retention-days: 30
+          path: |
+            /mnt/stand/summary.log
+            /mnt/stand/diagnose.log
+            /mnt/stand/n1/console.log
