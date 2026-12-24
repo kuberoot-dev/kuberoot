@@ -100,6 +100,7 @@ bins="kuberoot-node kuberoot-installer kuberoot-fleet"
 [ "$DISTRO" = slim ] || bins="$bins kuberoot-intents kubepkg kubepkg-operator"
 [ "$ARCH" = riscv64 ] || [ "$DISTRO" = slim ] || bins="$bins kuberoot-router kuberoot-vmctl kuberoot-aictl kuberoot-agent kuberoot-devices kuberoot-wsctl"
 for b in $bins; do install -m 0755 "$OUT/$b" $r/usr/bin/; done
+if grep -q '/usr/bin/kuberoot-netpol' "$ROOT/distros/$DISTRO/profile.yaml"; then install -m 0755 "$OUT/kuberoot-netpol" $r/usr/bin/; fi
 # The pause image, where upstream has none for the architecture: an OCI
 # archive kinit imports into containerd and names as the sandbox image.
 if [ "$ARCH" = riscv64 ]; then

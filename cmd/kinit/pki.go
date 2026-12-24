@@ -83,6 +83,8 @@ func createClusterPKI(node nodeInfo, cn clusterNet) error {
 		{file: "intents", commonName: "kuberoot:intents", usages: client},
 		// The operator agent proposes remedies and reads; nothing more.
 		{file: "agent", commonName: "kuberoot:agent", usages: client},
+		// The network policy enforcer reads pods, namespaces and policies.
+		{file: "network-policy", commonName: "kuberoot:network-policy", usages: client},
 		{file: "kubelet-client", commonName: "system:node:" + node.name, orgs: []string{"system:nodes"}, usages: client},
 		{file: "kubelet-server", commonName: node.name, usages: server,
 			dnsNames: []string{node.name, "localhost"}, ips: []net.IP{node.ip, net.ParseIP("127.0.0.1")}},

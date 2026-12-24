@@ -29,6 +29,24 @@ jobs:
         run: test -z "$(gofmt -l cmd pkg)" || { gofmt -l cmd pkg; exit 1; }
       - run: go vet ./...
       - run: go test ./...
+      # The network policy enforcer is a module of its own, and asks for a
+      # newer Go than the rest.
+      - name: kuberoot-netpol
+        working-directory: build/netpol
+        env:
+          GOTOOLCHAIN: auto
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet .
+          go test .
+          CGO_ENABLED=0 go build -trimpath -o /dev/null .
+      # The ruleset that holds pod connections, as nft reads it.
+      - name: ruleset
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y nftables >/dev/null
+          go test -c -o /tmp/kinit.test ./cmd/kinit
+          cd cmd/kinit && sudo /tmp/kinit.test -test.run 'TestPodHold' -test.v | tee /tmp/ruleset.log
+          ! grep -q SKIP /tmp/ruleset.log
       # Every binary the root filesystem carries, for this architecture, as
       # build-binaries.sh builds them; the pinned kubepkg too.
       - name: build
