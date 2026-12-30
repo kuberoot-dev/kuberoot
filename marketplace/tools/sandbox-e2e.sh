@@ -119,8 +119,10 @@ rebuild() {
   wait_for 900 endpoints_are 3
   [ "$(k get vmi "${node}" -o jsonpath='{.metadata.uid}')" != "${uid}" ]
   say "${node} is a member again, $((SECONDS - start)) s after it was erased"
-  inside get --raw /apis/node.kuberoot.dev/v1alpha1/etcdmembers |
-    python3 -c 'import json,sys; [print(m["metadata"]["name"], m["status"].get("peerURLs"), "learner" if m["status"].get("learner") else "voter") for m in json.load(sys.stdin)["items"]]'
+  # The API server asks each control plane's node API in turn, and takes one
+  # that has just come back for unavailable for a while.
+  wait_for 120 inside get etcdmembers
+  inside get etcdmembers
   nodes_ready 3 || wait_for 300 nodes_ready 3
   inside get nodes
   answers
