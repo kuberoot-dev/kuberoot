@@ -1,0 +1,104 @@
+# What this repository shows in the Cozystack catalog. The schema and the icon
+# of an application are not repeated here: tools/gen-appdefs.py takes them from
+# its chart.
+packageSource: kuberoot.apps
+variant: default
+artifactNamespace: cozy-system
+
+apps:
+  - component: kuberoot
+    kind: Kuberoot
+    plural: kuberoots
+    singular: kuberoot
+    # The machines install themselves in minutes, so the release does not wait
+    # for them, as with Cozystack's own Kubernetes application.
+    annotations:
+      release.cozystack.io/helm-install-timeout: 20m
+      release.cozystack.io/helm-install-disable-wait: "true"
+    # What the dashboard shows of an installed application.
+    secrets: ["{prefix}{{ .name }}-admin-kubeconfig", "{prefix}{{ .name }}-node-api"]
+    services: ["{prefix}{{ .name }}"]
+    dashboard:
+      singular: kuberoot
+      plural: kuberoot
+      category: Kubernetes Distributions
+      description: A Kubernetes cluster of one of the kuberoot distributions, on virtual machines that boot its image
+      icon: logos/kuberoot.svg
+      tags: [kuberoot, kubernetes, cluster]
+      keysOrder:
+        - [apiVersion]
+        - [kind]
+        - [metadata]
+        - [metadata, name]
+        - [spec, distribution]
+        - [spec, nodes]
+        - [spec, cores]
+        - [spec, memory]
+        - [spec, memoryRequest]
+        - [spec, diskSize]
+        - [spec, storageClass]
+        - [spec, external]
+        - [spec, host]
+        - [spec, args]
+        - [spec, image]
+        - [spec, provisionerImage]
+
+  - component: kubepkg
+    makesReleases: true
+    kind: Kubepkg
+    plural: kubepkgs
+    singular: kubepkg
+    dashboard:
+      singular: kubepkg
+      plural: kubepkg
+      category: Kubernetes Distributions
+      description: A package manager with requirements, plans and rollback, in a Kubernetes cluster of the tenant
+      icon: logos/kubepkg.svg
+      tags: [kuberoot, kubernetes, packages, helm]
+      keysOrder: [[apiVersion], [kind], [metadata], [metadata, name], [spec, cluster], [spec, recipes], [spec, repositories], [spec, replicas], [spec, imagePolicy], [spec, artifactPrefix], [spec, artifactNamespace]]
+
+  - component: kuberoot-handbook
+    kind: KuberootHandbook
+    plural: kuberoothandbooks
+    singular: kuberoothandbook
+    services: ["{prefix}{{ .name }}"]
+    ingresses: ["{prefix}{{ .name }}"]
+    dashboard:
+      singular: kuberoot Handbook
+      plural: kuberoot Handbooks
+      category: Kubernetes Distributions
+      description: The documentation of kuberoot, its distributions and its installation
+      icon: logos/kuberoot-handbook.svg
+      tags: [kuberoot, kubernetes, documentation]
+      keysOrder: [[apiVersion], [kind], [metadata], [metadata, name], [spec, replicas], [spec, host], [spec, ingressClassName], [spec, image]]
+
+  - component: kuberoot-lab
+    kind: KuberootLab
+    plural: kuberootlabs
+    singular: kuberootlab
+    services: ["{prefix}{{ .name }}"]
+    ingresses: ["{prefix}{{ .name }}"]
+    dashboard:
+      singular: kuberoot Lab
+      plural: kuberoot Labs
+      category: Kubernetes Distributions
+      description: Five exercises that run the code of kuberoot and kubepkg in the browser
+      icon: logos/kuberoot-lab.svg
+      tags: [kuberoot, kubernetes, education]
+      keysOrder: [[apiVersion], [kind], [metadata], [metadata, name], [spec, replicas], [spec, host], [spec, ingressClassName], [spec, image]]
+
+  - component: kuberoot-workbench
+    makesReleases: true
+    kind: KuberootWorkbench
+    plural: kuberootworkbenches
+    singular: kuberootworkbench
+    secrets: ["{prefix}{{ .name }}-cluster-admin-kubeconfig"]
+    services: ["{prefix}{{ .name }}-cluster", "{prefix}{{ .name }}-handbook", "{prefix}{{ .name }}-lab"]
+    dashboard:
+      singular: kuberoot Workbench
+      plural: kuberoot Workbenches
+      category: Kubernetes Distributions
+      description: A kuberoot cluster with its handbook and labs, ordered as one application
+      icon: logos/kuberoot-workbench.svg
+      tags: [kuberoot, kubernetes, cluster, education]
+      keysOrder: [[apiVersion], [kind], [metadata], [metadata, name], [spec, cluster], [spec, distribution], [spec, nodes], [spec, storageClass], [spec, handbook], [spec, handbookHost], [spec, lab], [spec, labHost], [spec, ingressClassName], [spec, artifactPrefix], [spec, artifactNamespace]]

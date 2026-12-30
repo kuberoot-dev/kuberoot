@@ -1,0 +1,36 @@
+##
+## @section Where
+##
+
+## @param {string} cluster - Name of a Kubernetes cluster in this tenant, as the dashboard shows it. Required. Clusters ordered as kuberoot have kubepkg already.
+cluster: ""
+
+##
+## @section Packages
+##
+
+## @param {bool} recipes=true - Subscribe the cluster to the repository of the kubepkg project, https://kuberoot-dev.github.io/kubepkg-recipes, under the name main. Its index has to carry the project's signature.
+recipes: true
+
+## @param {[]object} repositories - More repositories: a name, the url of an index, and publicKeys, the ed25519 keys one of which has to have signed it.
+repositories: []
+
+##
+## @section Operator
+##
+
+## @param {int} replicas=1 - Replicas of the operator, one of which works while the others wait.
+replicas: 1
+
+## @param {string} imagePolicy=off - What happens to images that a package did not pin, in the namespaces of packages: `off`, `warn` or `enforce`.
+imagePolicy: "off"
+
+##
+## @section Charts
+##
+
+## @param {string} artifactPrefix=kuberoot-apps-default - Common prefix of the artifact names of this repository. It changes only if the repository is connected under another name.
+artifactPrefix: kuberoot-apps-default
+
+## @param {string} artifactNamespace=cozy-system - Namespace of the artifacts.
+artifactNamespace: cozy-system

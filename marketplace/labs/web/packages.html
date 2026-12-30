@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What a package may ask for · kuberoot labs</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="lab.js"></script>
+</head>
+<body data-lab="packages">
+<nav aria-label="Site"><a href="./">All labs</a><a href="../handbook/">Handbook</a></nav>
+<main>
+<h1>What a package may ask for</h1>
+<p>kubepkg installs software into Kubernetes. A package says what it requires: another package, with a range of versions, or a capability that any of several packages can provide. Before kubepkg changes anything, it makes a plan of everything that would be installed, upgraded or removed.</p>
+<p>The cluster already runs cert-manager, the ingress controller traefik, and a mail server that uses cert-manager. You are about to publish a web shop.</p>
+<p><strong>Goal:</strong> change the requirements of <code>shop</code> so that its plan installs it without touching what others use.</p>
+<ol>
+<li>Make the plan with the file as it is and find out what would happen to cert-manager.</li>
+<li>Write a range of versions that includes the installed cert-manager. In a range, <code>~1.20</code> means any 1.20, and <code>&gt;=1.20</code> means 1.20 or later.</li>
+<li>The shop has been tested with PostgreSQL 17. Look at the version that the plan chooses, and correct the requirement.</li>
+<li>The shop needs an ingress controller and certificates, so both requirements have to stay.</li>
+</ol>
+<p>The plan is made by kubepkg's own resolver. The cluster and the repository exist only in this tab.</p>
+<h2><label for="text">shop.yaml</label></h2>
+<textarea id="text" rows="22" spellcheck="false" autocapitalize="off" autocomplete="off" data-wait disabled></textarea>
+<div class="row">
+<button type="button" data-op="run" data-wait disabled>Make the plan</button>
+<button type="button" data-op="reset" data-wait disabled>Start over</button>
+</div>
+<p id="problem" class="bad" role="alert"></p>
+<h2>The plan</h2>
+<div id="tables" aria-live="polite"></div>
+<pre id="lines"></pre>
+<h2>Check</h2>
+<button type="button" id="check" class="main" data-wait disabled>Check my work</button>
+<p id="verdict" role="status">Loading the lab…</p>
+<p><a href="signals.html">Next: One message, not a hundred</a></p>
+</main>
+</body>
+</html>

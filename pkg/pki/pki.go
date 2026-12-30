@@ -16,6 +16,9 @@ import (
 	"time"
 )
 
+// NodeAdmins is the client certificate organization that may manage a node.
+const NodeAdmins = "kuberoot:node-admins"
+
 type Authority struct {
 	cert *x509.Certificate
 	key  crypto.Signer

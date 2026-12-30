@@ -92,7 +92,10 @@ func (m *Machines) Args(name string, s node.MachineSpec, disks []string) []strin
 		"--firmware", Firmware,
 		"--serial", "file=" + m.consoleLog(name), "--console", "off"}
 	for _, d := range disks {
-		args = append(args, "--disk", "path="+d)
+		// A volume holds the machine's disk as it is. Left to guess that,
+		// cloud-hypervisor refuses writes to its first sector, and a cloud
+		// image can't grow its partition table to the volume's size.
+		args = append(args, "--disk", "path="+d+",image_type=raw")
 	}
 	if s.MAC != "" {
 		args = append(args, "--net", fmt.Sprintf("tap=%s,mac=%s", TapName(name), s.MAC))

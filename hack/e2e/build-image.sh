@@ -39,13 +39,21 @@ run() {
 run "$go_image" bash -euc '
   apt-get -qq update
   apt-get -qq install -y flex bison bc libelf-dev libssl-dev cpio xz-utils zstd >/dev/null
-  if [ -f /work/out/$KUBEROOT_ARCH/vmlinuz.efi ] && [ -d /work/out/$KUBEROOT_ARCH/modules ]; then
+  # The kernel in the work directory may be another distribution'"'"'s: rt has its own.
+  flavour=base; [ ! -f distros/$KUBEROOT_DISTRO/kernel.config ] || flavour=$KUBEROOT_DISTRO
+  if [ "$(cat /work/out/$KUBEROOT_ARCH/kernel.flavour 2>/dev/null)" = "$flavour" ] && [ -d /work/out/$KUBEROOT_ARCH/modules ]; then
     echo "kernel: kept $(cat /work/out/$KUBEROOT_ARCH/kernel.flavour) from the cache"
   else
     scripts/build-kernel.sh $KUBEROOT_ARCH
     scripts/build-drbd.sh $KUBEROOT_ARCH
   fi
-  scripts/build-binaries.sh $KUBEROOT_ARCH'
+  scripts/build-binaries.sh $KUBEROOT_ARCH
+  # What a distribution adds that is built and not downloaded. The NVIDIA
+  # driver is not here: the image works without it, on nodes without GPUs.
+  case $KUBEROOT_DISTRO in
+    ai) scripts/build-llama.sh $KUBEROOT_ARCH ;;
+    rt) scripts/build-rt-tests.sh $KUBEROOT_ARCH ;;
+  esac'
 run "$alpine_image" sh -c 'sh /src/scripts/build-rootfs.sh $KUBEROOT_ARCH'
 run "$go_image" bash -euc '
   apt-get -qq update && apt-get -qq install -y cpio >/dev/null

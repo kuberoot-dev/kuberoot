@@ -27,7 +27,7 @@ func configure(node nodeInfo, cfg bootConfig) ([]service, bool, error) {
 		quarantineMembership()
 		m = nil
 	}
-	r := roleContext{node: node, controlPlane: true}
+	r := roleContext{node: node, controlPlane: true, apiNames: cfg.apiNames}
 	roleName := roleControlPlane
 	switch {
 	case m == nil:

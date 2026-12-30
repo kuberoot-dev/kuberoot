@@ -1,0 +1,16 @@
+# Entry for the Cozystack community index. The set of fields is fixed
+# (cmd/cozypkg/cmd/index.go).
+name: kuberoot
+ociRef: oci://ghcr.io/kuberoot-dev/kuberoot/catalog
+version: v0.1.0
+description: Kubernetes distributions that boot from their own image, the kubepkg package manager, a handbook and browser labs
+homepage: https://github.com/kuberoot-dev/kuberoot
+maintainer: kuberoot-dev
+tags:
+  - kubernetes
+  - distribution
+  - packages
+  - education
+signing:
+  identity: https://github.com/kuberoot-dev/kuberoot/.github/workflows/publish.yml@refs/heads/main
+  issuer: https://token.actions.githubusercontent.com

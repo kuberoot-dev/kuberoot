@@ -1,0 +1,7 @@
+apiVersion: v2
+name: kuberoot
+description: A Kubernetes distribution of kuberoot on virtual machines of the tenant, booted from its own image
+icon: /logos/kuberoot.svg
+type: application
+version: 0.1.0
+appVersion: "0.3.0"

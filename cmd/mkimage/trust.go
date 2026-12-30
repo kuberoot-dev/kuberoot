@@ -47,7 +47,7 @@ func (t trust) ensure() error {
 	if err != nil {
 		return err
 	}
-	certPEM, keyPEM, err := admin.Issue(pki.Spec{CommonName: "kuberoot-admin", Orgs: []string{"kuberoot:node-admins"}})
+	certPEM, keyPEM, err := admin.Issue(pki.Spec{CommonName: "kuberoot-admin", Orgs: []string{pki.NodeAdmins}})
 	if err != nil {
 		return err
 	}

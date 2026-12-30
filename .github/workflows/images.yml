@@ -1,0 +1,170 @@
+name: images
+
+# The images that the Cozystack catalog of marketplace/ boots and runs: for
+# every distribution in files/distributions.yaml a containerDisk with its boot
+# media, and kuberoot-provisioner. All are signed.
+#
+#   gh workflow run images.yml --ref main -f tag=v0.3.0
+#
+# It is started from main and takes the tree from the tag, so that one identity
+# signs all versions. A pull request that changes how they are made builds one
+# of them and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: a released tag of kuberoot (v1.2.3)
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/images.yml
+      - marketplace/images/**
+      - marketplace/tools/node-disk.sh
+      - hack/e2e/build-image.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.event_name == 'pull_request' && github.ref || inputs.tag }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGES: ghcr.io/kuberoot-dev/kuberoot
+  IDENTITY: https://github.com/kuberoot-dev/kuberoot/.github/workflows/images.yml@refs/heads/main
+  ISSUER: https://token.actions.githubusercontent.com
+  TAG: ${{ inputs.tag }}
+
+# Actions are pinned by commit; the comment names the release.
+jobs:
+  plan:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      distributions: ${{ steps.list.outputs.distributions || steps.all.outputs.distributions }}
+      ref: ${{ steps.list.outputs.ref }}
+    steps:
+      - id: list
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            { echo 'distributions=["router"]'; echo "ref=${GITHUB_SHA}"; } >>"$GITHUB_OUTPUT"
+            exit
+          fi
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not a version tag (v1.2.3)" >&2; exit 1; }
+          echo "ref=refs/tags/${TAG}" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'pull_request'
+      - if: github.event_name != 'pull_request'
+        id: all
+        run: |
+          list="$(python3 -c 'import json, yaml; print(json.dumps(sorted(yaml.safe_load(open("marketplace/repos/kuberoot/packages/apps/kuberoot/files/distributions.yaml")))))')"
+          echo "distributions=${list}" >>"$GITHUB_OUTPUT"
+
+  node:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: ${{ fromJSON(needs.plan.outputs.distributions) }}
+    name: node (${{ matrix.distribution }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      DISTRIBUTION: ${{ matrix.distribution }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work && df -h / /mnt
+      - name: Build
+        env:
+          KUBEROOT_DISTRO: ${{ matrix.distribution }}
+          KUBEROOT_ARCH: amd64
+        run: |
+          version="${TAG:-v0.0.0-pr}"
+          hack/e2e/build-image.sh . /mnt/work "${version#v}"
+          sudo chown -R "$USER" /mnt/work/out
+      - name: Make the disk
+        run: TMPDIR=/mnt/work marketplace/tools/node-disk.sh /mnt/work/out/amd64 amd64 "${IMAGES}/${DISTRIBUTION}:${TAG:-pr}"
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - if: github.event_name != 'pull_request'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # cosign 2 can't find a signature that cosign 3 makes; both read this one.
+          cosign-release: v2.6.1
+      - if: github.event_name != 'pull_request'
+        name: Publish and sign
+        run: |
+          docker push "${IMAGES}/${DISTRIBUTION}:${TAG}"
+          image="$(docker image inspect --format '{{index .RepoDigests 0}}' "${IMAGES}/${DISTRIBUTION}:${TAG}")"
+          cosign sign --yes "${image}"
+          cosign verify --certificate-identity "${IDENTITY}" --certificate-oidc-issuer "${ISSUER}" "${image}" >/dev/null
+          echo "\`${image}\`" >>"$GITHUB_STEP_SUMMARY"
+
+  provisioner:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build
+        run: |
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOARCH="${arch}" go build -trimpath -ldflags='-s -w' -o "${RUNNER_TEMP}/context/kuberoot-provisioner-${arch}" ./cmd/kuberoot-provisioner
+          done
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # The image only copies the binary, so no emulation is needed for arm64.
+      - id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ runner.temp }}/context
+          file: marketplace/images/provisioner.Containerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ env.IMAGES }}/provisioner:${{ inputs.tag || 'pr' }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/kuberoot-dev/kuberoot
+            org.opencontainers.image.licenses=Apache-2.0
+      - if: github.event_name != 'pull_request'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # cosign 2 can't find a signature that cosign 3 makes; both read this one.
+          cosign-release: v2.6.1
+      - if: github.event_name != 'pull_request'
+        name: Sign
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          cosign sign --yes "${IMAGES}/provisioner@${DIGEST}"
+          cosign verify --certificate-identity "${IDENTITY}" --certificate-oidc-issuer "${ISSUER}" "${IMAGES}/provisioner@${DIGEST}" >/dev/null

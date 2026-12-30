@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "kubepkg",
+  "type": "object",
+  "$comment": "The root is open on purpose: Cozystack adds its own keys, _cluster and _namespace, to the values of every application.",
+  "properties": {
+    "cluster": {
+      "type": "string",
+      "maxLength": 53,
+      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
+      "default": "",
+      "description": "Name of a Kubernetes cluster in this tenant, as the dashboard shows it. Required. Clusters ordered as kuberoot have kubepkg already."
+    },
+    "recipes": {
+      "type": "boolean",
+      "default": true,
+      "description": "Subscribe the cluster to the repository of the kubepkg project, https://kuberoot-dev.github.io/kubepkg-recipes, under the name main. Its index has to carry the project's signature."
+    },
+    "repositories": {
+      "type": "array",
+      "default": [],
+      "description": "More repositories: a name, the url of an index, and publicKeys, the ed25519 keys one of which has to have signed it.",
+      "items": {
+        "type": "object",
+        "required": ["name", "url", "publicKeys"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
+          "url": { "type": "string", "pattern": "^https?://" },
+          "priority": { "type": "integer" },
+          "publicKeys": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        }
+      }
+    },
+    "replicas": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "default": 1,
+      "description": "Replicas of the operator, one of which works while the others wait."
+    },
+    "imagePolicy": {
+      "type": "string",
+      "enum": ["off", "warn", "enforce"],
+      "default": "off",
+      "description": "What happens to images that a package did not pin, in the namespaces of packages: off, warn or enforce."
+    },
+    "artifactPrefix": {
+      "type": "string",
+      "minLength": 1,
+      "default": "kuberoot-apps-default",
+      "description": "Common prefix of the artifact names of this repository. It changes only if the repository is connected under another name."
+    },
+    "artifactNamespace": {
+      "type": "string",
+      "minLength": 1,
+      "default": "cozy-system",
+      "description": "Namespace of the artifacts."
+    }
+  }
+}

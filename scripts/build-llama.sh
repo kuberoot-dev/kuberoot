@@ -31,7 +31,7 @@ b="$WORK/build-llama-$ARCH"
 # OpenMP has no static library to link: ggml's own thread pool serves instead.
 cmake -S "$src" -B "$b" -DCMAKE_BUILD_TYPE=Release "${cross[@]}" \
   -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=OFF -DGGML_OPENMP=OFF \
-  -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_HTML=OFF \
+  -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF \
   -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
   -DCMAKE_EXE_LINKER_FLAGS=-static >/dev/null
 # Each compiler takes about a gigabyte: no more of them than the builder holds.
