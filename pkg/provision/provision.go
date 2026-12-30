@@ -38,6 +38,8 @@ type Provisioner struct {
 	Ports []discoveryv1.EndpointPort
 	// Owner takes what the provisioner makes along when it is deleted.
 	Owner metav1.OwnerReference
+	// Relay, when set, learns which machines are ready.
+	Relay *Relay
 
 	host string
 	seen map[string]string
@@ -109,7 +111,11 @@ func (p *Provisioner) Step(ctx context.Context) error {
 			break
 		}
 	}
-	return errors.Join(append(errs, p.writeEndpoints(ctx, Endpoints(nodes, ca)))...)
+	addresses := Endpoints(nodes, ca)
+	if p.Relay != nil {
+		p.Relay.set(addresses)
+	}
+	return errors.Join(append(errs, p.writeEndpoints(ctx, addresses))...)
 }
 
 // resolveHost finds the address for clients outside. It goes into the API

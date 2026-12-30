@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/signal"
 	"strconv"
@@ -26,7 +27,7 @@ import (
 
 func main() {
 	log.SetFlags(log.LUTC | log.Ldate | log.Ltime)
-	p := &provision.Provisioner{}
+	p := &provision.Provisioner{Relay: &provision.Relay{}}
 	var args, ports, owner string
 	var period time.Duration
 	flag.StringVar(&p.Name, "name", "", "name of the cluster: its machines are <name>-0, <name>-1 and so on")
@@ -45,6 +46,17 @@ func main() {
 	defer stop()
 	if err := setup(ctx, p, ports, owner); err != nil {
 		log.Fatal(err)
+	}
+	for _, port := range p.Ports {
+		l, err := net.Listen("tcp", fmt.Sprintf(":%d", *port.Port))
+		if err != nil {
+			log.Fatal(err)
+		}
+		go func() {
+			if err := p.Relay.Serve(ctx, l, *port.Port); err != nil {
+				log.Fatal(err)
+			}
+		}()
 	}
 	p.Run(ctx, period)
 }

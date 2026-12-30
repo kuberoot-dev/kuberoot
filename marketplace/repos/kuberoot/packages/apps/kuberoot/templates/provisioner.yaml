@@ -79,6 +79,12 @@ spec:
             - --external={{ .Values.external }}
             - --host={{ .Values.host }}
             - --cluster-domain={{ dig "cluster-domain" "cozy.local" (.Values._cluster | default dict) }}
+          # The Service's ports once more, for kubectl port-forward.
+          ports:
+            - { name: https, containerPort: 6443 }
+            {{- range $name, $port := $d.ports }}
+            - { name: {{ $name }}, containerPort: {{ $port }} }
+            {{- end }}
           resources:
             requests: { cpu: 10m, memory: 32Mi }
             limits: { cpu: 200m, memory: 128Mi }
