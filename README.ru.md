@@ -534,7 +534,7 @@ crane copy registry.k8s.io/pause:3.10 registry.internal:5000/registry.k8s.io/pau
 Администратор Cozystack 1.7.1 или новее подключает каталог один раз:
 
 ```bash
-cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.0
+cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.1
 cozypkg add kuberoot.apps
 ```
 

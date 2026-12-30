@@ -2,4 +2,4 @@ apiVersion: v2
 name: kuberoot-rd
 description: Catalog entries for the applications of the kuberoot repository
 type: application
-version: 0.1.0
+version: 0.1.1

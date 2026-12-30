@@ -39,8 +39,8 @@ spec:
       key: super-admin.svc
   chartRef:
     kind: ExternalArtifact
-    name: {{ $v.artifactPrefix }}-kubepkg-operator
-    namespace: {{ $v.artifactNamespace }}
+    name: {{ printf "%s-kubepkg-operator" $v.artifactPrefix | quote }}
+    namespace: {{ $v.artifactNamespace | quote }}
   install:
     createNamespace: true
     remediation: { retries: -1 }

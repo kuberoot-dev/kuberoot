@@ -51,7 +51,7 @@ sudo install cozypkg /usr/local/bin/
 ### Administrator: connect the repository
 
 ```bash
-cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.0
+cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.1
 ```
 
 This registers the repository and installs nothing. To put its applications into the catalog, create a `Package`:
@@ -234,7 +234,7 @@ A machine uses the address of its pod and looks for the other pods on its own ne
 After that you need rights in one namespace only:
 
 ```bash
-helm install demo oci://ghcr.io/kuberoot-dev/charts/kuberoot --version 0.1.0 \
+helm install demo oci://ghcr.io/kuberoot-dev/charts/kuberoot --version 0.1.1 \
   --namespace kuberoot --create-namespace
 kubectl -n kuberoot wait secret/demo-admin-kubeconfig --for=create --timeout=15m
 ```
@@ -260,8 +260,8 @@ The settings of the application are the values of the chart, for example `--set 
 The handbook and the labs need nothing but a cluster:
 
 ```bash
-helm install kuberoot-handbook oci://ghcr.io/kuberoot-dev/charts/kuberoot-handbook --version 0.1.0 --namespace kuberoot --create-namespace --wait
-helm install kuberoot-lab oci://ghcr.io/kuberoot-dev/charts/kuberoot-lab --version 0.1.0 --namespace kuberoot --wait
+helm install kuberoot-handbook oci://ghcr.io/kuberoot-dev/charts/kuberoot-handbook --version 0.1.1 --namespace kuberoot --create-namespace --wait
+helm install kuberoot-lab oci://ghcr.io/kuberoot-dev/charts/kuberoot-lab --version 0.1.1 --namespace kuberoot --wait
 kubectl -n kuberoot port-forward service/kuberoot-lab 8080:80
 ```
 

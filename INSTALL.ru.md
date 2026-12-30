@@ -51,7 +51,7 @@ sudo install cozypkg /usr/local/bin/
 ### Администратору: подключить репозиторий
 
 ```bash
-cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.0
+cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.1
 ```
 
 Эта команда регистрирует репозиторий и ничего не устанавливает. Чтобы приложения появились в каталоге, создайте объект `Package`:
@@ -234,7 +234,7 @@ docker exec kind-control-plane sysctl -w net.ipv4.conf.all.proxy_arp=1
 Дальше достаточно прав в одном пространстве имён:
 
 ```bash
-helm install demo oci://ghcr.io/kuberoot-dev/charts/kuberoot --version 0.1.0 \
+helm install demo oci://ghcr.io/kuberoot-dev/charts/kuberoot --version 0.1.1 \
   --namespace kuberoot --create-namespace
 kubectl -n kuberoot wait secret/demo-admin-kubeconfig --for=create --timeout=15m
 ```
@@ -260,8 +260,8 @@ API начинает отвечать раньше, чем нода готова
 Документации и упражнениям не нужно ничего, кроме кластера:
 
 ```bash
-helm install kuberoot-handbook oci://ghcr.io/kuberoot-dev/charts/kuberoot-handbook --version 0.1.0 --namespace kuberoot --create-namespace --wait
-helm install kuberoot-lab oci://ghcr.io/kuberoot-dev/charts/kuberoot-lab --version 0.1.0 --namespace kuberoot --wait
+helm install kuberoot-handbook oci://ghcr.io/kuberoot-dev/charts/kuberoot-handbook --version 0.1.1 --namespace kuberoot --create-namespace --wait
+helm install kuberoot-lab oci://ghcr.io/kuberoot-dev/charts/kuberoot-lab --version 0.1.1 --namespace kuberoot --wait
 kubectl -n kuberoot port-forward service/kuberoot-lab 8080:80
 ```
 

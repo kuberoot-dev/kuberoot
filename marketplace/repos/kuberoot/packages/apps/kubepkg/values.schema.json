@@ -46,12 +46,14 @@
       "description": "What happens to images that a package did not pin, in the namespaces of packages: off, warn or enforce."
     },
     "artifactPrefix": {
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
       "type": "string",
       "minLength": 1,
       "default": "kuberoot-apps-default",
       "description": "Common prefix of the artifact names of this repository. It changes only if the repository is connected under another name."
     },
     "artifactNamespace": {
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
       "type": "string",
       "minLength": 1,
       "default": "cozy-system",

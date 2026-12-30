@@ -53,6 +53,7 @@
       "description": "Disk of each node."
     },
     "storageClass": {
+      "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$",
       "type": "string",
       "default": "",
       "description": "StorageClass of a persistent disk, for a single node. Empty means a disk that lasts as long as the virtual machine instance: a reboot from inside keeps it, a restart from the dashboard, an eviction or a failed host erases it. Three nodes rebuild one that lost its disk; a single node starts empty."

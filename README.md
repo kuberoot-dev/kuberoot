@@ -592,7 +592,7 @@ In a [Cozystack](https://cozystack.io) cloud, a kuberoot cluster can be ordered 
 An administrator of Cozystack 1.7.1 or later connects it once:
 
 ```bash
-cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.0
+cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.1
 cozypkg add kuberoot.apps
 ```
 
