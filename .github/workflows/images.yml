@@ -104,6 +104,9 @@ jobs:
           password: ${{ github.token }}
       - if: github.event_name != 'pull_request'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # cosign 2 can't find a signature that cosign 3 makes; both read this one.
+          cosign-release: v2.6.1
       - if: github.event_name != 'pull_request'
         name: Publish and sign
         run: |
@@ -155,6 +158,9 @@ jobs:
             org.opencontainers.image.licenses=Apache-2.0
       - if: github.event_name != 'pull_request'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # cosign 2 can't find a signature that cosign 3 makes; both read this one.
+          cosign-release: v2.6.1
       - if: github.event_name != 'pull_request'
         name: Sign
         env:

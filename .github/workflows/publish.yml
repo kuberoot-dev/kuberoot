@@ -86,6 +86,9 @@ jobs:
           docker run --rm --entrypoint sh "${SITE_IMAGE}@${DIGEST}" -c \
             'cd /usr/share/nginx/html && ls -l handbook/index.html lab/index.html lab/kuberoot.wasm.gz'
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # cosign 2 can't find a signature that cosign 3 makes; both read this one.
+          cosign-release: v2.6.1
       - name: Sign
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
@@ -126,6 +129,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # cosign 2 can't find a signature that cosign 3 makes; both read this one.
+          cosign-release: v2.6.1
       - name: Publish and sign
         run: |
           "${RUNNER_TEMP}/bin/cozypkg" push "oci://${CATALOG}:${VERSION}" --path "${RUNNER_TEMP}/catalog/kuberoot" \
