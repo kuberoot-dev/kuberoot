@@ -21,8 +21,8 @@ expect() { # what found newest
 expect kuberoot "$(sed -n 's/^VERSION=//p' "${guide}" | sort -u)" "$(newest kuberoot-dev/kuberoot)"
 expect kubepkg "$(grep -o 'kubepkg/releases/download/v[0-9.]*' "${guide}" | sed 's#.*/##' | sort -u)" "$(newest kuberoot-dev/kubepkg)"
 for project in cozystack/cozystack kubevirt/kubevirt; do
-  for version in $(grep -o "${project}/releases/download/v[0-9.]*" "${guide}" | sed 's#.*/##' | sort -u); do
-    gh api "repos/${project}/releases/tags/${version}" --jq '"\(.name) exists"'
+  grep -o "${project}/releases/download/v[0-9.]*" "${guide}" | sed 's#.*/##' | sort -u | while read -r version; do
+    gh api "repos/${project}/releases/tags/${version}" --jq '"\(.name) exists"' </dev/null
   done
 done
 [ -z "${failed}" ]

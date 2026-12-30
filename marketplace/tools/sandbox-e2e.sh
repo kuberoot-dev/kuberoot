@@ -155,7 +155,10 @@ YAML
   inside wait --for=condition=Applied firewallzones/tenant natrules/out natrules/web --timeout=1m
   k exec "${CLUSTER}-client" -- curl -fsS -m 5 "http://${address}/hostname"
   echo " answers behind the router's port 80"
-  ! k exec "${CLUSTER}-client" -- curl -fsS -m 5 "http://${address}:8080/hostname" 2>/dev/null
+  if k exec "${CLUSTER}-client" -- curl -fsS -m 5 "http://${address}:8080/hostname" 2>/dev/null; then
+    echo "port 8080 of the router answers, and nothing opened it" >&2
+    return 1
+  fi
   echo "port 8080 of the router is closed"
 }
 

@@ -61,6 +61,18 @@ func TestAnchorsAreThoseOfGitHub(t *testing.T) {
 	}
 }
 
+func TestPictures(t *testing.T) {
+	d := document{Source: "docs/a.md", Page: "a.html"}
+	source := []byte("![](img/b.gif) ![](https://example.org/c.png)\n")
+	p, err := render(d, source, everything)
+	if err != nil || len(p.images) != 1 || p.images[0] != "docs/img/b.gif" || !strings.Contains(string(p.Body), `src="files/docs/img/b.gif"`) {
+		t.Errorf("pictures %v, %v in %s", p.images, err, p.Body)
+	}
+	if _, err := render(d, source, nothing); err == nil {
+		t.Error("a missing picture was accepted")
+	}
+}
+
 func TestBuild(t *testing.T) {
 	out := t.TempDir()
 	if err := build("../..", out); err != nil {

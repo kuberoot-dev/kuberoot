@@ -9,7 +9,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-IMAGE="${IMAGE:-mcr.microsoft.com/playwright:v1.49.1-noble}"
+IMAGE="${IMAGE:-mcr.microsoft.com/playwright:v1.66.1-noble}"
 PNPM="${PNPM:-10.12.1}"
 STORE="${STORE:-${root}/_output/pnpm-store}"
 SITE="${SITE:-/repo/_output/site}"
@@ -18,5 +18,5 @@ SHOTS="${SHOTS:-${root}/_output/shots}"
 mkdir -p "${STORE}" "${SHOTS}"
 docker run --rm --init --ipc=host --user "$(id -u):$(id -g)" \
   -v "${root}:/repo" -v "${STORE}:/store" -v "${SHOTS}:/shots" -w /repo/marketplace/labs/tests \
-  -e HOME=/tmp -e CI=true -e SITE="${SITE}" -e PNPM="${PNPM}" -e CAPTURES "${IMAGE}" \
+  -e HOME=/tmp -e CI=true -e SITE="${SITE}" -e PNPM="${PNPM}" ${CAPTURES:+-e CAPTURES=/shots} "${IMAGE}" \
   bash -c 'npx --yes "pnpm@${PNPM}" install --frozen-lockfile --store-dir /store --reporter=silent && exec node_modules/.bin/playwright test "$@"' run "$@"

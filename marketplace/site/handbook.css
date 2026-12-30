@@ -28,3 +28,4 @@ blockquote { margin: 1rem 0; padding-left: 1rem; border-left: 3px solid var(--ac
   header { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
   nav ul { display: block; }
 }
+img { max-width: 100%; height: auto; }

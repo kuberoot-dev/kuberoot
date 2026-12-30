@@ -86,6 +86,7 @@ type page struct {
 	Headings  []heading
 	Body      template.HTML
 	links     []string
+	images    []string // files of the repository
 	anchors   map[string]bool
 }
 
@@ -131,6 +132,11 @@ func build(root, out string) error {
 		}
 		if err := write(filepath.Join(dir, p.Page), b.Bytes()); err != nil {
 			return err
+		}
+		for _, file := range p.images {
+			if err := copyFile(filepath.Join(root, file), filepath.Join(dir, "files", file)); err != nil {
+				return err
+			}
 		}
 	}
 	if err := write(filepath.Join(dir, "handbook.css"), css); err != nil {
@@ -209,6 +215,16 @@ func render(d document, source []byte, exists func(string) bool) (page, error) {
 			}
 			n.Destination = []byte(target)
 			p.links = append(p.links, target)
+		case *ast.Image:
+			if strings.Contains(string(n.Destination), "://") {
+				break
+			}
+			file := filepath.ToSlash(filepath.Join(filepath.Dir(d.Source), string(n.Destination)))
+			if !exists(file) {
+				return ast.WalkStop, fmt.Errorf("the picture %q is not there", n.Destination)
+			}
+			n.Destination = []byte("files/" + file)
+			p.images = append(p.images, file)
 		}
 		return ast.WalkContinue, nil
 	})
