@@ -89,7 +89,7 @@ make -C marketplace lab-test    # builds the site and solves every lab in a brow
 
 The catalog has versions of its own. Its charts name the kuberoot release whose images they boot.
 
-1. Release kuberoot with a tag `vX.Y.Z`. The workflow `images.yml` then builds the boot image of every distribution in `files/distributions.yaml`, and the provisioner's. Set that version in `files/distributions.yaml`, in `provisionerImage` and in the chart's `appVersion`.
+1. Release kuberoot with a tag `vX.Y.Z`. Then run `gh workflow run images.yml --ref main -f tag=vX.Y.Z`, which builds the boot image of every distribution in `files/distributions.yaml`, and the provisioner's. Set that version in `files/distributions.yaml`, in `provisionerImage` and in the chart's `appVersion`.
 2. Set the catalog's version in `index/kuberoot.yaml`, in the `image` of the handbook and the lab, and in `INSTALL.md`, and run `make gen check`.
 3. After the merge, push the tag `catalog-vX.Y.Z`.
 4. Run `gh workflow run publish.yml --ref main -f version=vX.Y.Z`. It has to run from `main`: the ref is part of the identity that signs, and the index names one identity for all versions.

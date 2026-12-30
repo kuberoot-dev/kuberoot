@@ -529,9 +529,16 @@ crane copy registry.k8s.io/pause:3.10 registry.internal:5000/registry.k8s.io/pau
 
 ## Установка в Cozystack
 
-<!-- TODO ru: перевод раздела Install in Cozystack -->
+В облаке на [Cozystack](https://cozystack.io) кластер kuberoot заказывают в панели управления, как базу данных. Машины загружаются с образа самого дистрибутива и устанавливаются сами, а когда всё готово, появляется kubeconfig администратора. Если нод три и одна из них потеряла диск, она устанавливается и присоединяется заново, а кластер в это время продолжает отвечать. В том же каталоге есть kubepkg для кластеров, которые у вас там уже работают, эта документация и пять упражнений в браузере.
 
-[Install in Cozystack](README.md#install-in-cozystack), [INSTALL.md](INSTALL.md)
+Администратор Cozystack 1.7.0 или новее подключает каталог один раз:
+
+```bash
+cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.0
+cozypkg add kuberoot.apps
+```
+
+Порядок действий подробно описан в [инструкции по установке](INSTALL.ru.md#в-cozystack), а [описание каталога](marketplace/README.ru.md) рассказывает, как он устроен и как загрузить с его помощью собственный образ.
 
 ## Установка и обновление
 
