@@ -275,7 +275,7 @@ YAML
   inside get workspaces
   # The address in the status is the node's; the Service leads there as well.
   url="$(inside get workspace anna -o jsonpath='{.status.url}' | sed 's#https://[^/]*#https://'"${CLUSTER}"':6080#')"
-  k exec "${CLUSTER}-client" -- curl -fsSkL -m 20 -c /tmp/cookies "${url}" | grep -i -m1 '<title>'
+  k exec "${CLUSTER}-client" -- curl -fsSkL -m 20 -c /tmp/cookies "${url}" | grep -i '<title>'
 }
 
 # restart gives a single node with a storageClass a new instance, and with it a
