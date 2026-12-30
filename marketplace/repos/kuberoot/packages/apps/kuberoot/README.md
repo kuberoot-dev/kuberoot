@@ -16,7 +16,7 @@ Choose a distribution. The defaults suit a first `edge` cluster.
 | `hypervisor` | Virtual machines as Kubernetes resources; it runs no pods | 1 | 2Gi, 10Gi |
 | `workstation` | People's desktops, opened in a browser, port 6080 | 1 | 4Gi, 20Gi |
 
-`hypervisor` and `workstation` run virtual machines inside the virtual machine, so the hosts of Cozystack have to allow nested virtualization. The [overview](../../../../../../README.md) describes every distribution.
+`hypervisor` and `workstation` run virtual machines inside the virtual machine, so the hosts of Cozystack have to allow nested virtualization. We have tested three nodes with `edge`; `observability` and `ai` accept three and have been tested with one. The [overview](../../../../../../README.md) describes every distribution.
 
 ## Use it
 
