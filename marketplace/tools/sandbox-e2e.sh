@@ -62,7 +62,7 @@ YAML
 }
 
 endpoints_are() {
-  [ "$(k get endpointslice "${CLUSTER}" -o go-template='{{len .endpoints}}')" = "$1" ]
+  [ "$(k get endpointslice "${CLUSTER}" -o go-template='{{if .endpoints}}{{len .endpoints}}{{else}}0{{end}}')" = "$1" ]
 }
 nodes_ready() {
   [ "$(inside get nodes --no-headers | awk '$2 == "Ready"' | wc -l)" = "$1" ]

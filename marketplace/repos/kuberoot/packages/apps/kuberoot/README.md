@@ -50,7 +50,7 @@ A node keeps its system, the images and the volumes of its pods on one disk. Wit
 
 **Three nodes** repair that. kuberoot-provisioner installs the machine again and lets it join, and the cluster keeps answering, as long as only one node is affected at a time. In our tests a node was a member again after two and a half to three minutes. Volumes of pods that were on the lost disk stay lost.
 
-**A single node** starts with an empty cluster. Set `storageClass` to keep the disk. Three nodes can't have one, because a restarted machine gets a new address, and the members of the cluster's store know each other by address.
+**A single node** starts with an empty cluster. Set `storageClass` to keep the disk: in our test the node was back about a minute after its instance was replaced, with its cluster and the pods in it. Three nodes can't have one, because a restarted machine gets a new address, and the members of the cluster's store know each other by address.
 
 Everything in the cluster is lost if all three nodes lose their disks at once.
 

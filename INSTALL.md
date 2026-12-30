@@ -236,7 +236,7 @@ In another terminal:
 kubectl --kubeconfig kuberoot.conf get nodes
 ```
 
-The settings of the application are the values of the chart, for example `--set distribution=router` or `--set nodes=3`. Without KubeVirt, boot kuberoot [in a virtual machine of your own](#on-your-own-computer).
+The settings of the application are the values of the chart, for example `--set distribution=router` or `--set nodes=3`. `storageClass` also needs KubeVirt's [Containerized Data Importer](https://github.com/kubevirt/containerized-data-importer), which Cozystack includes. Without KubeVirt, boot kuberoot [in a virtual machine of your own](#on-your-own-computer).
 
 The handbook and the labs need nothing but a cluster:
 
