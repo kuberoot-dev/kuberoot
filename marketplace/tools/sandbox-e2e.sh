@@ -253,14 +253,29 @@ spec:
   cpus: 1
   memory: 512Mi
   replicas: 1
-  disk: { size: 3Gi, image: "${GUEST_IMAGE:-https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2}" }
+  disk: { size: 4Gi, image: "${GUEST_IMAGE:-https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2}" }
 YAML
-  wait_for 900 sh -c "kubectl --context '${CONTEXT}' -n '${NAMESPACE}' exec '${CLUSTER}-client' -- kubectl --kubeconfig /admin/admin.svc get --raw /apis/node.kuberoot.dev/v1alpha1/machines/guest/console | grep -aq 'login:'"
+  wait_for 900 sh -c "kubectl --context '${CONTEXT}' -n '${NAMESPACE}' exec '${CLUSTER}-client' -- kubectl --kubeconfig /admin/admin.svc get --raw /apis/node.kuberoot.dev/v1alpha1/machines/${CLUSTER}-0.guest/console | grep -aq 'login:'"
   inside get virtualmachines
-  echo "the guest booted to its login prompt"
+  inside get --raw "/apis/node.kuberoot.dev/v1alpha1/machines/${CLUSTER}-0.guest/console" | tr -d '\r' | grep -a 'login:' | tail -1
 }
 
-workstation() { echo "not covered by this script yet" >&2; return 1; }
+# workstation: a desktop is installed and the gateway serves it to a browser.
+workstation() {
+  local url
+  inside create namespace workstation 2>/dev/null || true
+  inside apply -f - <<YAML
+apiVersion: workstation.kuberoot.dev/v1alpha1
+kind: Workspace
+metadata: { name: anna }
+spec: { owner: anna, cpus: 2, memory: 2Gi, disk: 6Gi }
+YAML
+  wait_for 2400 sh -c "kubectl --context '${CONTEXT}' -n '${NAMESPACE}' exec '${CLUSTER}-client' -- kubectl --kubeconfig /admin/admin.svc get workspace anna -o jsonpath='{.status.phase}' | grep -qx Ready"
+  inside get workspaces
+  # The address in the status is the node's; the Service leads there as well.
+  url="$(inside get workspace anna -o jsonpath='{.status.url}' | sed 's#https://[^/]*#https://'"${CLUSTER}"':6080#')"
+  k exec "${CLUSTER}-client" -- curl -fsSkL -m 20 -c /tmp/cookies "${url}" | grep -i -m1 '<title>'
+}
 
 rebuild() {
   CLUSTER="${CLUSTER:-kuberoot-edge}"

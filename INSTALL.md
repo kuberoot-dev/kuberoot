@@ -360,6 +360,8 @@ kuberoot-demo-0: ready
 
 **`kubectl port-forward service/kuberoot-demo` says `invalid service ... Service is defined without a selector`.** Forward to `deployment/kuberoot-demo-provisioner`, as above. It passes connections on to the nodes.
 
+**`kubectl port-forward` says `unable to listen on any of the requested ports`.** Something on your computer uses port 6443 already, such as another cluster. Take another one in both places, for example `26443:6443` and `https://127.0.0.1:26443`. If you miss this message, kubectl talks to that other program and fails with a timeout or a certificate error.
+
 **A kubeconfig from the key `admin.conf` does not connect from outside.** Without `external: true` or a `host` this key holds the address inside the cluster. Both have to be set when the cluster is ordered, because the address is part of the certificate.
 
 **The cluster is empty after a restart.** A single node without a `storageClass` gets a new disk with every new instance of its virtual machine. [What happens to the data](marketplace/repos/kuberoot/packages/apps/kuberoot/README.md#what-happens-to-the-data) says how to avoid it.

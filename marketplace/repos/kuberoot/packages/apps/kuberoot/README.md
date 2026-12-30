@@ -40,7 +40,7 @@ kubectl --kubeconfig kuberoot.conf get nodes
 kubectl --kubeconfig kuberoot.conf get disks,bootentries,nodeservices
 ```
 
-The second command shows the machine: its disks, the two systems it can boot and the services it runs.
+The second command shows the machine: its disks, the systems it can boot and the services it runs. `router` and `iot` answer only the second, because they have no kubelet and so no `nodes`.
 
 On `edge`, `observability` and `ai`, kubepkg installs more. On the others you create the resources of the distribution, such as a `FirewallZone` on the router or a `Device` on iot.
 
