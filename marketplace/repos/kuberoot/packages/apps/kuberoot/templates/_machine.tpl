@@ -25,7 +25,7 @@ spec:
       spec:
         source: { blank: {} }
         storage:
-          storageClassName: {{ $v.storageClass }}
+          storageClassName: {{ $v.storageClass | quote }}
           resources: { requests: { storage: {{ $v.diskSize }} } }
   {{- end }}
   template:

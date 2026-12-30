@@ -15,7 +15,7 @@ This directory is a package repository for the [Cozystack](https://cozystack.io)
 The artifact and the images are signed by the workflows of this repository, without a key that somebody would have to keep:
 
 ```bash
-cosign verify ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.0 \
+cosign verify ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.1 \
   --certificate-identity https://github.com/kuberoot-dev/kuberoot/.github/workflows/publish.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

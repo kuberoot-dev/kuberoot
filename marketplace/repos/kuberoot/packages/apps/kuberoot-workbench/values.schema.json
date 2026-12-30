@@ -33,6 +33,7 @@
       "description": "Nodes of the cluster, 1 or 3. With 3 the cluster survives the loss of one."
     },
     "storageClass": {
+      "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$",
       "type": "string",
       "default": "",
       "description": "StorageClass of a persistent disk, for a cluster of one node. Empty means that a node starts with an empty disk whenever its virtual machine restarts."
@@ -63,12 +64,14 @@
       "description": "Ingress class for both names. Empty means the cluster's default."
     },
     "artifactPrefix": {
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
       "type": "string",
       "default": "kuberoot-apps-default",
       "description": "Common prefix of the artifact names of this repository. It changes only if the repository is connected under another name.",
       "minLength": 1
     },
     "artifactNamespace": {
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
       "type": "string",
       "default": "cozy-system",
       "description": "Namespace of the artifacts.",

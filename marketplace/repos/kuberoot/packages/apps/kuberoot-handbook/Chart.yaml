@@ -3,7 +3,7 @@ name: kuberoot-handbook
 description: The documentation of kuberoot, served next to the application
 icon: /logos/kuberoot-handbook.svg
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 0.1.1
+appVersion: "0.1.1"
 annotations:
   kuberoot.dev/start: /handbook/

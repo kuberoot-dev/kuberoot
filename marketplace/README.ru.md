@@ -15,7 +15,7 @@
 Артефакт и образы подписывают процессы GitHub Actions этого репозитория, поэтому хранить ключ подписи никому не нужно:
 
 ```bash
-cosign verify ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.0 \
+cosign verify ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.1 \
   --certificate-identity https://github.com/kuberoot-dev/kuberoot/.github/workflows/publish.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

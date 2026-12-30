@@ -5,6 +5,7 @@ COZYPKG ?= cozypkg
 
 check:            ## the catalog's own checks, mistakes included
 	python3 tools/check.py
+	python3 tools/check-injection.py --values '{"cluster":"c"}' repos/*/packages/apps/*/
 
 validate:         ## Cozystack's validator
 	$(COZYPKG) validate repos/kuberoot
