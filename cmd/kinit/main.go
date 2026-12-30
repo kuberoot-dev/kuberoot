@@ -59,6 +59,9 @@ func boot() error {
 		log.Printf("zram swap: %v", err)
 	}
 	waitForEntropy()
+	if err := loadSeed(); err != nil {
+		log.Printf("settings disk: %v", err)
+	}
 	cfg := loadCmdline()
 	podNetworkMode = cfg.podNetwork
 	nodeMirrors = cfg.mirrors

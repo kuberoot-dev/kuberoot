@@ -2,8 +2,11 @@ package main
 
 import (
 	"log"
-	"os"
 	"strings"
+
+	"k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/kuberoot-dev/kuberoot/pkg/installer"
 )
 
 // bootConfig holds the kuberoot.* kernel parameters.
@@ -51,6 +54,13 @@ type bootConfig struct {
 	// kuberoot-fleet, which nodes behind NAT call. Its value is where the
 	// nodes reach it, host:port, comma separated; bare, the node's address.
 	fleetCenter string
+	// nodeName is the node's name on its first boot, instead of the one made
+	// from its network card.
+	nodeName string
+	// apiNames are names and addresses, besides the node's own, that clients
+	// reach the cluster API by, such as a load balancer's: they go into the
+	// API server's certificate.
+	apiNames []string
 	// storeTape: the resource store lab keeps its history past compaction
 	// and serves it to this node alone (see docs/resource-store.md).
 	storeTape bool
@@ -62,9 +72,10 @@ const defaultRepo = "https://kuberoot-dev.github.io/kubepkg-recipes/index.yaml"
 // fleetCenterSelf: the fleet center is reached at the node's own address.
 const fleetCenterSelf = "self"
 
+// loadCmdline reads the kernel's command line, with what a settings disk
+// added to it on a live system.
 func loadCmdline() bootConfig {
-	raw, _ := os.ReadFile("/proc/cmdline")
-	return parseCmdline(string(raw))
+	return parseCmdline(installer.Cmdline())
 }
 
 func parseCmdline(cmdline string) bootConfig {
@@ -89,6 +100,16 @@ func parseCmdline(cmdline string) bootConfig {
 			}
 			if v, ok := strings.CutPrefix(f, "kuberoot.ip="); ok {
 				cfg.static = v
+			}
+			if v, ok := strings.CutPrefix(f, "kuberoot.node-name="); ok {
+				if errs := validation.IsDNS1123Label(v); len(errs) > 0 {
+					log.Printf("ignoring %s: %s", f, strings.Join(errs, "; "))
+					continue
+				}
+				cfg.nodeName = v
+			}
+			if v, ok := strings.CutPrefix(f, "kuberoot.api-names="); ok {
+				cfg.apiNames = append(cfg.apiNames, splitNames(v)...)
 			}
 			if v, ok := strings.CutPrefix(f, "kuberoot.mtu="); ok {
 				iface, mtu, err := parseMTUArg(v)
@@ -146,4 +167,9 @@ func parseCmdline(cmdline string) bootConfig {
 		}
 	}
 	return cfg
+}
+
+// splitNames splits a comma-separated list, leaving out empty entries.
+func splitNames(v string) []string {
+	return strings.FieldsFunc(v, func(r rune) bool { return r == ',' })
 }

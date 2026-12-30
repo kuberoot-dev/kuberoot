@@ -41,7 +41,11 @@ func setupNetwork(cfg bootConfig) (nodeInfo, error) {
 		return node, fmt.Errorf("%s up: %w", link.Attrs().Name, err)
 	}
 	mac := link.Attrs().HardwareAddr
-	node.name = keptNodeName(fmt.Sprintf("kuberoot-%02x%02x%02x", mac[3], mac[4], mac[5]))
+	name := cfg.nodeName
+	if name == "" {
+		name = fmt.Sprintf("kuberoot-%02x%02x%02x", mac[3], mac[4], mac[5])
+	}
+	node.name = keptNodeName(name)
 	explicit := cfg.explicitUplinkMTU(link.Attrs().Name)
 	// Set before DHCP too: the lease may not come, and the link should still
 	// have the MTU it was told to.
@@ -161,20 +165,20 @@ func dhcp(link netlink.Link, nameservers []string, explicitMTU int) (net.IP, err
 }
 
 // nodeNameFile keeps the name a node first booted with. The name comes from
-// the network card, and a node keeps it when the card changes: a control
+// the network card, unless kuberoot.node-name gives one, and a node keeps it when the card changes: a control
 // plane restored onto new hardware is the same node to the cluster.
 var nodeNameFile = "/var/lib/kuberoot/node-name"
 
-func keptNodeName(fromHardware string) string {
+func keptNodeName(first string) string {
 	if raw, err := os.ReadFile(nodeNameFile); err == nil {
 		if name := strings.TrimSpace(string(raw)); name != "" {
 			return name
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(nodeNameFile), 0o755); err == nil {
-		if err := atomicfile.WriteFile(nodeNameFile, []byte(fromHardware+"\n"), 0o644); err != nil {
+		if err := atomicfile.WriteFile(nodeNameFile, []byte(first+"\n"), 0o644); err != nil {
 			log.Printf("keep node name: %v", err)
 		}
 	}
-	return fromHardware
+	return first
 }

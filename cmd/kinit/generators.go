@@ -24,6 +24,8 @@ type roleContext struct {
 	net          clusterNet
 	controlPlane bool
 	member       *nodev1.MembershipSpec // set for a member of another node's cluster
+	// apiNames are what clients reach the cluster API by besides the node.
+	apiNames []string
 	// store is the cluster store a control plane runs: kine or etcd.
 	store string
 }
@@ -49,7 +51,7 @@ var generators = map[string]func(roleContext) error{
 	},
 	// cluster: the PKI and component credentials of a cluster this node runs.
 	"cluster": func(r roleContext) error {
-		if err := createClusterPKI(r.node, r.net); err != nil {
+		if err := createClusterPKI(r.node, r.net, r.apiNames); err != nil {
 			return err
 		}
 		files := map[string]string{}

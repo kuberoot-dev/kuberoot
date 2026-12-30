@@ -365,7 +365,7 @@ func CurrentBootArgs() string { return consoleArgs() }
 // never carry over.
 var carriedArgs = []string{
 	"console=",
-	"kuberoot.nameserver=", "kuberoot.ip=",
+	"kuberoot.nameserver=", "kuberoot.ip=", "kuberoot.api-names=",
 	"kuberoot.pod-cidr=", "kuberoot.service-cidr=", "kuberoot.pod-network=",
 	"kuberoot.distro=", "kuberoot.repo=", "kuberoot.repo-key=",
 	// The mirror is where an offline node gets its images at all.
@@ -377,7 +377,18 @@ var carriedArgs = []string{
 	"kuberoot.store-tape",
 }
 
-func consoleArgs() string { return carryArgs(readFile("/proc/cmdline")) }
+func consoleArgs() string { return carryArgs(Cmdline()) }
+
+// SeedArgsFile holds the boot arguments kinit took from a settings disk on
+// a live system.
+const SeedArgsFile = "/run/kuberoot/seed-args"
+
+// Cmdline is the kernel's command line and, on a live system with a settings
+// disk, the arguments from it. An installation writes them into the boot
+// entry, so an installed system needs no settings disk.
+func Cmdline() string {
+	return strings.TrimSpace(readFile("/proc/cmdline") + " " + readFile(SeedArgsFile))
+}
 
 func carryArgs(cmdline string) string {
 	var args []string

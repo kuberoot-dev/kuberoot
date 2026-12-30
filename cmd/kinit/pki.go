@@ -41,7 +41,7 @@ type certSpec struct {
 
 // createPKI keeps the cluster CA and service account key across reboots and
 // reissues every leaf certificate, since the node address may have changed.
-func createClusterPKI(node nodeInfo, cn clusterNet) error {
+func createClusterPKI(node nodeInfo, cn clusterNet, apiNames []string) error {
 	if err := os.MkdirAll(pkiDir, 0o700); err != nil {
 		return err
 	}
@@ -66,13 +66,14 @@ func createClusterPKI(node nodeInfo, cn clusterNet) error {
 		}
 	}
 
+	extraNames, extraIPs := splitSANs(apiNames)
 	server := []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 	client := []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
 	specs := []certSpec{
 		{file: "apiserver", commonName: "kube-apiserver", usages: server,
-			dnsNames: []string{"kubernetes", "kubernetes.default", "kubernetes.default.svc",
-				"kubernetes.default.svc.cluster.local", "localhost", node.name},
-			ips: []net.IP{cn.apiServiceIP(), net.ParseIP("127.0.0.1"), node.ip}},
+			dnsNames: append([]string{"kubernetes", "kubernetes.default", "kubernetes.default.svc",
+				"kubernetes.default.svc.cluster.local", "localhost", node.name}, extraNames...),
+			ips: append([]net.IP{cn.apiServiceIP(), net.ParseIP("127.0.0.1"), node.ip}, extraIPs...)},
 		{file: "apiserver-kubelet-client", commonName: "kube-apiserver-kubelet-client", orgs: []string{"system:masters"}, usages: client},
 		{file: "admin", commonName: "kuberoot-admin", orgs: []string{"system:masters"}, usages: client},
 		{file: "controller-manager", commonName: "system:kube-controller-manager", usages: client},
@@ -93,6 +94,18 @@ func createClusterPKI(node nodeInfo, cn clusterNet) error {
 		}
 	}
 	return createAggregationPKI(ca, node.name)
+}
+
+// splitSANs sorts what clients reach the API by into names and addresses.
+func splitSANs(sans []string) (names []string, ips []net.IP) {
+	for _, s := range sans {
+		if ip := net.ParseIP(s); ip != nil {
+			ips = append(ips, ip)
+		} else {
+			names = append(names, s)
+		}
+	}
+	return names, ips
 }
 
 // createAggregationPKI lets the cluster API server reach the node API: the
@@ -186,12 +199,13 @@ const (
 // importMediaTrust copies the CAs of boot media into the node's PKI; the
 // installer carries them on to the installed system with the rest of it.
 func importMediaTrust() error {
+	dir := trustDir()
 	for src, dst := range map[string]string{
 		"serving-ca.crt": mediaServingCA + ".crt",
 		"serving-ca.key": mediaServingCA + ".key",
 		"admin-ca.crt":   mediaAdminCA + ".crt",
 	} {
-		raw, err := os.ReadFile(filepath.Join(mediaTrustDir, src))
+		raw, err := os.ReadFile(filepath.Join(dir, src))
 		if os.IsNotExist(err) {
 			continue
 		}
