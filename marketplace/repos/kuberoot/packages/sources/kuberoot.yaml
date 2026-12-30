@@ -1,0 +1,45 @@
+# The kuberoot catalog repository: clusters of the distributions, the kubepkg
+# package manager, the handbook, the labs, and a workbench that orders several
+# at once. One OCI artifact with one tag, because the parts are built and tested
+# together.
+#
+# There is one variant. An artifact is named <source>-<variant>-<component>,
+# and the ApplicationDefinitions refer to these names.
+apiVersion: cozystack.io/v1alpha1
+kind: PackageSource
+metadata:
+  name: kuberoot.apps
+spec:
+  sourceRef:
+    kind: OCIRepository
+    name: kuberoot-apps
+    namespace: cozy-system
+    path: /
+  variants:
+    - name: default
+      dependsOn:
+        # Brings the ApplicationDefinition CRD that kuberoot-rd fills.
+        - cozystack.cozystack-engine
+      components:
+        # Without an install block a component is published as an artifact and
+        # not installed: tenants order the applications from the catalog.
+        - name: kuberoot
+          path: apps/kuberoot
+        - name: kuberoot-handbook
+          path: apps/kuberoot-handbook
+        - name: kuberoot-lab
+          path: apps/kuberoot-lab
+        - name: kuberoot-workbench
+          path: apps/kuberoot-workbench
+        - name: kubepkg
+          path: apps/kubepkg
+        # kubepkg installs this chart into a Kubernetes cluster of the tenant.
+        # It is a copy of the published one: tools/vendor-kubepkg.sh.
+        - name: kubepkg-operator
+          path: system/kubepkg-operator
+        # The catalog entries are installed once, for the whole platform.
+        - name: kuberoot-rd
+          path: system/kuberoot-rd
+          install:
+            namespace: cozy-system
+            releaseName: kuberoot-rd

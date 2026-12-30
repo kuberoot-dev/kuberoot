@@ -1,0 +1,9 @@
+apiVersion: v2
+name: kuberoot-lab
+description: Five exercises that run the code of kuberoot and kubepkg in the browser
+icon: /logos/kuberoot-lab.svg
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+annotations:
+  kuberoot.dev/start: /lab/

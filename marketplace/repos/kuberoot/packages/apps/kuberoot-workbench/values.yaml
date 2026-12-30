@@ -1,0 +1,40 @@
+##
+## @section Parts
+##
+
+## @param {bool} cluster=true - Order a kuberoot cluster.
+cluster: true
+
+## @param {string} distribution=edge - Distribution of the cluster's nodes, as in the kuberoot application.
+distribution: edge
+
+## @param {int} nodes=1 - Nodes of the cluster, 1 or 3. With 3 the cluster survives the loss of one.
+nodes: 1
+
+## @param {string} [storageClass] - StorageClass of a persistent disk, for a cluster of one node. Empty means that a node starts with an empty disk whenever its virtual machine restarts.
+storageClass: ""
+
+## @param {bool} handbook=true - Order the handbook.
+handbook: true
+
+## @param {string} [handbookHost] - Name under which the handbook is published outside. Empty means not at all.
+handbookHost: ""
+
+## @param {bool} lab=true - Order the labs.
+lab: true
+
+## @param {string} [labHost] - Name under which the labs are published outside. Empty means not at all.
+labHost: ""
+
+## @param {string} [ingressClassName] - Ingress class for both names. Empty means the cluster's default.
+ingressClassName: ""
+
+##
+## @section Charts of the parts
+##
+
+## @param {string} artifactPrefix=kuberoot-apps-default - Common prefix of the artifact names of this repository. It changes only if the repository is connected under another name.
+artifactPrefix: kuberoot-apps-default
+
+## @param {string} artifactNamespace=cozy-system - Namespace of the artifacts.
+artifactNamespace: cozy-system

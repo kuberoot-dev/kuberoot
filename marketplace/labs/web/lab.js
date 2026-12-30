@@ -37,20 +37,20 @@ async function run(module, ready) {
 // from the patched Kubernetes tree.
 export async function loadMosaic() {
   install();
-  await run("mosaic.wasm", "kyvernetria-mosaic-ready");
-  return async (request) => JSON.parse(await globalThis.kyvernetriaMosaic(JSON.stringify(request)));
+  await run("mosaic.wasm", "kuberoot-mosaic-ready");
+  return async (request) => JSON.parse(await globalThis.kuberootMosaic(JSON.stringify(request)));
 }
 
 export async function loadCluster() {
-  await run("cluster.wasm", "kyvernetria-cluster-ready");
+  await run("cluster.wasm", "kuberoot-cluster-ready");
   return (request) => {
-    const answer = globalThis.kyvernetriaCluster(JSON.stringify(request));
+    const answer = globalThis.kuberootCluster(JSON.stringify(request));
     if (answer instanceof Error) throw answer;
     return JSON.parse(answer);
   };
 }
 
-const passed = () => new Set(JSON.parse(localStorage.getItem("kyvernetria-labs") ?? "[]"));
+const passed = () => new Set(JSON.parse(localStorage.getItem("kuberoot-labs") ?? "[]"));
 export const isPassed = (lab) => passed().has(lab);
 
 // start opens a lab: it loads the module, hands it to setup and connects the
@@ -65,7 +65,7 @@ export async function start(lab, load, setup) {
       const missing = await check();
       verdict.className = missing ? "bad" : "good";
       verdict.textContent = missing || "Done.";
-      if (!missing) localStorage.setItem("kyvernetria-labs", JSON.stringify([...passed().add(lab)]));
+      if (!missing) localStorage.setItem("kuberoot-labs", JSON.stringify([...passed().add(lab)]));
     });
     for (const control of document.querySelectorAll("[data-wait]")) control.disabled = false;
     document.body.dataset.ready = "true";

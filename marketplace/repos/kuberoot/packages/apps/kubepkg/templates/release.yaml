@@ -1,0 +1,53 @@
+{{- $v := .Values }}
+{{- if not $v.cluster }}
+{{- fail "kubepkg: set cluster to the name of a Kubernetes cluster in this tenant" }}
+{{- end }}
+{{- $target := printf "kubernetes-%s" $v.cluster }}
+{{- $repositories := $v.repositories }}
+{{- if $v.recipes }}
+{{- $main := dict "name" "main" "url" "https://kuberoot-dev.github.io/kubepkg-recipes/index.yaml"
+      "publicKeys" (list (.Files.Get "files/recipes.pub")) }}
+{{- $repositories = prepend $repositories $main }}
+{{- end }}
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: {{ .Release.Name }}-operator
+  labels:
+    app.kubernetes.io/name: kubepkg
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    # The controllers for the releases of tenants take it, as for Cozystack's own.
+    sharding.fluxcd.io/key: tenants
+    {{- /* A Kubernetes application that is being deleted suspends and deletes
+         the releases with this label first, so this one does not wait for an
+         API server that is gone. */}}
+    cozystack.io/target-cluster-name: {{ $target }}
+spec:
+  interval: 5m
+  timeout: 10m
+  # The names are the same for every order: kubepkg's types belong to the whole
+  # cluster, which therefore holds one installation. A second order fails with
+  # Helm's message about who owns them.
+  releaseName: kubepkg
+  targetNamespace: kubepkg-system
+  storageNamespace: kubepkg-system
+  kubeConfig:
+    secretRef:
+      name: {{ $target }}-admin-kubeconfig
+      key: super-admin.svc
+  chartRef:
+    kind: ExternalArtifact
+    name: {{ $v.artifactPrefix }}-kubepkg-operator
+    namespace: {{ $v.artifactNamespace }}
+  install:
+    createNamespace: true
+    remediation: { retries: -1 }
+  upgrade:
+    remediation: { retries: -1 }
+  values:
+    replicas: {{ $v.replicas }}
+    # Quoted: YAML 1.1 reads a bare off as false.
+    imagePolicy: {{ $v.imagePolicy | quote }}
+    repositories: {{- toYaml $repositories | nindent 6 }}

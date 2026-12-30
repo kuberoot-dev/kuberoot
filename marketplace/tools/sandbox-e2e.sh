@@ -106,6 +106,159 @@ answers() {
   echo "web answers through its Service and the cluster's DNS"
 }
 
+# peer runs a small server beside the machines, outside the ordered cluster,
+# and prints its address.
+peer() { # name image command...
+  local name="${CLUSTER}-$1" image="$2"
+  shift 2
+  python3 - "${name}" "${CLUSTER}" "${image}" "$@" <<'PY' | k apply -f - >/dev/null
+import json, sys
+name, cluster, image, *command = sys.argv[1:]
+print(json.dumps({
+    "apiVersion": "v1", "kind": "Pod",
+    "metadata": {"name": name, "labels": {"app.kubernetes.io/part-of": "kuberoot-catalog", "peer-of": cluster}},
+    "spec": {
+        "automountServiceAccountToken": False, "terminationGracePeriodSeconds": 1,
+        "securityContext": {"runAsNonRoot": True, "runAsUser": 65534, "seccompProfile": {"type": "RuntimeDefault"}},
+        "containers": [{"name": "peer", "image": image, "command": command,
+                        "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}},
+                        "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"cpu": "500m", "memory": "128Mi"}}}],
+    },
+}))
+PY
+  k wait --for=condition=Ready "pod/${name}" --timeout=5m >/dev/null
+  k get pod "${name}" -o jsonpath='{.status.podIP}'
+}
+
+# router: a port of the router leads to a server behind it, a port that is
+# not forwarded leads nowhere, and the API stays open for its administrators.
+router() {
+  local web address
+  web="$(peer web registry.k8s.io/e2e-test-images/agnhost:2.53 /agnhost netexec --http-port=8080)"
+  address="$(k get vmi "${CLUSTER}-0" -o jsonpath='{.status.interfaces[0].ipAddress}')"
+  inside apply -f - <<YAML
+apiVersion: router.kuberoot.dev/v1alpha1
+kind: FirewallZone
+metadata: { name: tenant }
+spec: { links: [eth0], input: Drop, management: true }
+---
+apiVersion: router.kuberoot.dev/v1alpha1
+kind: NATRule
+metadata: { name: out }
+spec: { masquerade: { outLink: eth0 } }
+---
+apiVersion: router.kuberoot.dev/v1alpha1
+kind: NATRule
+metadata: { name: web }
+spec: { portForward: { inLink: eth0, protocol: tcp, port: 80, to: ${web}, toPort: 8080 } }
+YAML
+  inside wait --for=condition=Applied firewallzones/tenant natrules/out natrules/web --timeout=1m
+  k exec "${CLUSTER}-client" -- curl -fsS -m 5 "http://${address}/hostname"
+  echo " answers behind the router's port 80"
+  ! k exec "${CLUSTER}-client" -- curl -fsS -m 5 "http://${address}:8080/hostname" 2>/dev/null
+  echo "port 8080 of the router is closed"
+}
+
+# iot: a press reports over Modbus. When it overheats while it runs, one
+# message goes to the broker, and no more while it stays hot.
+iot() {
+  local broker plc
+  broker="$(peer broker docker.io/library/eclipse-mosquitto:2.0.22 sh -c \
+    'printf "listener 1883\nallow_anonymous true\n" >/tmp/m.conf; (sleep 1; mosquitto_sub -v -t "#") & exec mosquitto -c /tmp/m.conf')"
+  plc="$(peer plc docker.io/library/python:3.13-alpine python3 -u -c "$(cat "${tools}/press.py")")"
+  inside apply -f - <<YAML
+apiVersion: devices.kuberoot.dev/v1alpha1
+kind: Device
+metadata: { name: press-7 }
+spec:
+  protocol: modbus-tcp
+  address: ${plc}:5020
+  every: 1s
+  points:
+    - { name: temperature, kind: holding, register: 0, type: int16, scale: "0.1", unit: C }
+    - { name: running, kind: coil, register: 0 }
+---
+apiVersion: devices.kuberoot.dev/v1alpha1
+kind: Route
+metadata: { name: overheat }
+spec:
+  device: press-7
+  points: [temperature]
+  when: running && temperature > 80
+  to: { mqtt: { broker: "tcp://${broker}:1883", topic: factory/press-7/alarm, qos: 1 } }
+YAML
+  inside wait --for=condition=Applied devices/press-7 routes/overheat --timeout=1m
+  # press.py heats up a minute after its first reader came.
+  wait_for 180 sh -c "kubectl --context '${CONTEXT}' -n '${NAMESPACE}' logs '${CLUSTER}-broker' | grep -q press-7/alarm"
+  sleep 10
+  inside get devices
+  k logs "${CLUSTER}-broker" | grep press-7/alarm
+  [ "$(k logs "${CLUSTER}-broker" | grep -c press-7/alarm)" = 1 ]
+  echo "one message, although the press has been too hot for ten seconds"
+}
+
+# observability: a service outside is probed, its measurements reach the
+# metrics database, and an alert fires when it goes down.
+observability() {
+  local web query
+  web="$(peer portal registry.k8s.io/e2e-test-images/agnhost:2.53 /agnhost netexec --http-port=8080)"
+  wait_for 1200 inside wait packages/kuberoot-observability --for=condition=Ready --timeout=10s
+  inside get packages
+  inside apply -f - <<YAML
+apiVersion: devices.kuberoot.dev/v1alpha1
+kind: Device
+metadata: { name: portal }
+spec: { protocol: http, address: "http://${web}:8080/healthz", every: 5s }
+YAML
+  inside wait --for=condition=Applied devices/portal --timeout=1m
+  query='/api/v1/namespaces/monitoring/services/vmsingle-victoria-metrics:8428/proxy/api/v1/query?query=kuberoot_device_value%7Bdevice%3D%22portal%22%2Cpoint%3D%22up%22%7D'
+  wait_for 300 sh -c "kubectl --context '${CONTEXT}' -n '${NAMESPACE}' exec '${CLUSTER}-client' -- kubectl --kubeconfig /admin/admin.svc get --raw '${query}' | grep -q '\"1\"'"
+  inside get --raw "${query}"
+  echo
+  k delete pod "${CLUSTER}-portal" --wait=true >/dev/null
+  wait_for 300 sh -c "kubectl --context '${CONTEXT}' -n '${NAMESPACE}' exec '${CLUSTER}-client' -- kubectl --kubeconfig /admin/admin.svc get --raw '${query}' | grep -q '\"0\"'"
+  echo "the database knows that the portal is down"
+}
+
+# ai: a small language model, served by the node itself.
+ai() {
+  inside apply -f - <<YAML
+apiVersion: ai.kuberoot.dev/v1alpha1
+kind: Model
+metadata: { name: smollm }
+spec:
+  replicas: 1
+  contextSize: 2048
+  source:
+    url: ${MODEL_URL:-https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf}
+    sha256: ${MODEL_SHA256:?the sum of the model}
+YAML
+  wait_for 600 sh -c "kubectl --context '${CONTEXT}' -n '${NAMESPACE}' exec '${CLUSTER}-client' -- curl -fsS -m 5 http://${CLUSTER}:8000/v1/models | grep -q smollm"
+  inside get models
+  k exec "${CLUSTER}-client" -- curl -fsS -m 120 "http://${CLUSTER}:8000/v1/chat/completions" -H 'Content-Type: application/json' \
+    -d '{"model":"smollm","max_tokens":30,"temperature":0,"messages":[{"role":"user","content":"What is the capital of France?"}]}'
+  echo
+}
+
+# hypervisor: the node runs a virtual machine of its own.
+hypervisor() {
+  inside apply -f - <<YAML
+apiVersion: vm.kuberoot.dev/v1alpha1
+kind: VirtualMachine
+metadata: { name: guest }
+spec:
+  cpus: 1
+  memory: 512Mi
+  replicas: 1
+  disk: { size: 3Gi, image: "${GUEST_IMAGE:-https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2}" }
+YAML
+  wait_for 900 sh -c "kubectl --context '${CONTEXT}' -n '${NAMESPACE}' exec '${CLUSTER}-client' -- kubectl --kubeconfig /admin/admin.svc get --raw /apis/node.kuberoot.dev/v1alpha1/machines/guest/console | grep -aq 'login:'"
+  inside get virtualmachines
+  echo "the guest booted to its login prompt"
+}
+
+workstation() { echo "not covered by this script yet" >&2; return 1; }
+
 rebuild() {
   CLUSTER="${CLUSTER:-kuberoot-edge}"
   local node uid start="${SECONDS}"
@@ -132,6 +285,7 @@ remove() {
   local release
   for release in "$@"; do
     k delete pod "${release}-client" --ignore-not-found --wait=false
+    k delete pod -l "peer-of=${release}" --wait=false
     h uninstall "${release}" --ignore-not-found --wait --timeout 10m
   done
 }
