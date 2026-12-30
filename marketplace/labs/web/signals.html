@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One message, not a hundred · kuberoot labs</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="lab.js"></script>
+</head>
+<body data-lab="signals">
+<nav aria-label="Site"><a href="./">All labs</a><a href="../handbook/">Handbook</a></nav>
+<main>
+<h1>One message, not a hundred</h1>
+<p>The iot distribution reads machines over industrial protocols. A Device resource describes the values of a machine, and a Route says when to send them somewhere. The condition of a route is an expression over the values. A message goes out when the condition becomes true, and the next one only after it has been false in between.</p>
+<p>The route below reports a pump. It sends messages when nothing is wrong, and people have begun to ignore them.</p>
+<p><strong>Goal:</strong> send two messages in this day, at 09:00 and at 15:00, when the running pump has just overheated. It is too hot above 80 °C.</p>
+<ol>
+<li>Run the day and see which readings went out.</li>
+<li>Change <code>when</code>. It can use <code>temperature</code> and <code>running</code>, comparisons, and <code>&amp;&amp;</code>, <code>||</code> and <code>!</code>.</li>
+<li>At 13:00 the wire of the sensor is broken, and the register holds the largest number it can. No pump gets that hot.</li>
+</ol>
+<p>The registers are decoded, the condition is evaluated and the messages are written by the code of the iot distribution. The pump's day is made up.</p>
+<h2><label for="text">route.yaml</label></h2>
+<textarea id="text" rows="22" spellcheck="false" autocapitalize="off" autocomplete="off" data-wait disabled></textarea>
+<div class="row">
+<button type="button" data-op="run" data-wait disabled>Run the day</button>
+<button type="button" data-op="reset" data-wait disabled>Start over</button>
+</div>
+<p id="problem" class="bad" role="alert"></p>
+<h2>What happened</h2>
+<div id="tables" aria-live="polite"></div>
+<pre id="lines"></pre>
+<h2>Check</h2>
+<button type="button" id="check" class="main" data-wait disabled>Check my work</button>
+<p id="verdict" role="status">Loading the lab…</p>
+<p><a href="waves.html">Next: A release that breaks some stores</a></p>
+</main>
+</body>
+</html>

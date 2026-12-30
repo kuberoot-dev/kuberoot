@@ -246,6 +246,20 @@ def index(root):
         need(image.endswith(":" + entry["version"]), f"{app} uses {image}, the entry is {entry['version']}")
 
 
+def guide(root):
+    """INSTALL.md installs the versions in this tree, and names nobody's own tenant."""
+    text = (root.parent / "INSTALL.md").read_text(encoding="utf-8")
+    catalog = load(root / INDEX)["version"]
+    need(set(re.findall(r"kuberoot/catalog:(\S+)", text)) == {catalog}, f"INSTALL.md does not connect the catalog {catalog}")
+    charts = set(re.findall(r"charts/(kuberoot[a-z-]*) --version (\S+)", text))
+    need(charts == {(app, catalog[1:]) for app in ("kuberoot", *SITES)}, f"INSTALL.md installs the charts {sorted(charts)}, the catalog is {catalog}")
+    operator = load(root / APPS / "kubepkg/Chart.yaml")["appVersion"]
+    need(set(re.findall(r"charts/kubepkg --version (\S+)", text)) == {operator}, f"INSTALL.md does not install the kubepkg {operator} of the catalog")
+    tenants = set(re.findall(r"\btenant-[a-z0-9-]+", text)) - {"tenant-example"}
+    need(not tenants, f"INSTALL.md names {sorted(tenants)}")
+    need(not re.search(r"<version>|:latest\b", text), "INSTALL.md leaves a version to the reader")
+
+
 def sites(root):
     """The handbook and the labs share their templates."""
     def templates(app):
@@ -319,6 +333,12 @@ CHECKS = {
         replace(INDEX, "homepage:", "home:"),
         replace(INDEX, "version: v", "version: v1"),
     ],
+    guide: [
+        replace("../INSTALL.md", "kuberoot/catalog:v", "kuberoot/catalog:v1"),
+        replace("../INSTALL.md", "charts/kuberoot-lab --version ", "charts/kuberoot-lab --version 1"),
+        replace("../INSTALL.md", "charts/kubepkg --version ", "charts/kubepkg --version 1"),
+        replace("../INSTALL.md", "tenant-example", "tenant-acme"),
+    ],
     sites: [
         replace(f"{APPS}/kuberoot-lab/templates/nginx.yaml", "worker_processes 1", "worker_processes auto"),
     ],
@@ -330,6 +350,7 @@ def noticed(check, mutate) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp) / "marketplace"
         shutil.copytree(MARKETPLACE, root, ignore=shutil.ignore_patterns("node_modules", "labs", "site"))
+        shutil.copy(MARKETPLACE.parent / "INSTALL.md", root.parent)
         mutate(root)
         try:
             check(root)

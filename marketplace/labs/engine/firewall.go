@@ -167,4 +167,3 @@ func (f *firewall) missing() string {
 	}
 	return ""
 }
-

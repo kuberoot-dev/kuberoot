@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
-# Builds cozypkg, Cozystack's package tool, into a directory:
+# Puts cozypkg, Cozystack's package tool, into a directory:
 #
 #   cozypkg.sh <directory>
-#
-# The releases don't have the validate command yet, so it is built from a
-# pinned commit.
 set -euo pipefail
 
-COZYSTACK_COMMIT="${COZYSTACK_COMMIT:-ff52aeb44e54d5e851ca18a343e7b66a15c9e571}"
+VERSION="${COZYPKG_VERSION:-v1.8.1}"
+os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+arch="$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')"
 mkdir -p "${1:?say where cozypkg goes}"
 out="$(cd "$1" && pwd)"
-source_dir="$(mktemp -d)"
-trap 'rm -rf "${source_dir}"' EXIT
+tmp="$(mktemp -d)"
+trap 'rm -rf "${tmp}"' EXIT
 
-git clone --quiet --filter=blob:none --no-checkout https://github.com/cozystack/cozystack.git "${source_dir}"
-git -C "${source_dir}" checkout --quiet "${COZYSTACK_COMMIT}"
-(cd "${source_dir}" && go build -o "${out}/cozypkg" ./cmd/cozypkg)
-"${out}/cozypkg" validate --help >/dev/null
-echo "${out}/cozypkg"
+cd "${tmp}"
+for file in "cozypkg-${os}-${arch}.tar.gz" cozypkg-checksums.txt; do
+  curl -fsSLO "https://github.com/cozystack/cozystack/releases/download/${VERSION}/${file}"
+done
+grep " .*cozypkg-${os}-${arch}.tar.gz\$" cozypkg-checksums.txt | shasum -a 256 --check --quiet
+tar -xzf "cozypkg-${os}-${arch}.tar.gz" -C "${out}" cozypkg
+"${out}/cozypkg" --version

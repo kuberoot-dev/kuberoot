@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"time"
 
-
 	fleetv1 "github.com/kuberoot-dev/kuberoot/pkg/apis/fleet/v1alpha1"
 	"github.com/kuberoot-dev/kuberoot/pkg/fleet"
 )
@@ -164,4 +163,3 @@ func (w *waves) missing() string {
 	}
 	return ""
 }
-

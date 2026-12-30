@@ -28,11 +28,11 @@ func nothing(string) bool    { return false }
 
 func TestResolve(t *testing.T) {
 	for _, c := range []struct{ from, link, want string }{
-		{"README.md", "docs/RESEARCH.md", "research.html"},
-		{"README.md", "docs/OPERATIONS.md#gestation", "operations.html#gestation"},
-		{"docs/RESEARCH.md", "../README.md", "index.html"},
-		{"docs/OPERATIONS.md", "voices", "voices.html"},
-		{"README.md", "NOTICE", repository + "NOTICE"},
+		{"README.md", "docs/resource-store.md", "resource-store.html"},
+		{"README.md", "INSTALL.md#in-cozystack", "install.html#in-cozystack"},
+		{"docs/resource-store.md", "../README.md", "index.html"},
+		{"INSTALL.md", "marketplace/repos/kuberoot/packages/apps/kubepkg/README.md", "kubepkg.html"},
+		{"README.md", "LICENSE", repository + "LICENSE"},
 		{"README.md", "https://example.org/a.md", "https://example.org/a.md"},
 		{"README.md", "#license", "#license"},
 	} {

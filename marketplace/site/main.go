@@ -68,14 +68,11 @@ func (d document) Lang() string {
 // documents are the handbook, in reading order.
 var documents = []document{
 	{"README.md", "index.html", "kuberoot"},
-	{"marketplace/repos/kuberoot/packages/apps/kuberoot/README.md", "cozystack.html", "In Cozystack"},
-	{"marketplace/handbook/README.ru.md", "cozystack.ru.html", "В Cozystack (на русском)"},
-	{"docs/OPERATIONS.md", "operations.html", "Operations"},
-	{"docs/RESEARCH.md", "research.html", "Research"},
-	{"docs/voices/README.md", "voices.html", "Voices"},
-	{"docs/voices/VERIFICATION.md", "voices-verification.html", "Voices: verification"},
-	{"docs/voices/VERIFICATION-ancient.md", "voices-verification-ancient.html", "Voices: ancient sources"},
-	{"docs/voices/VERIFICATION-regions.md", "voices-verification-regions.html", "Voices: regions"},
+	{"INSTALL.md", "install.html", "Installation"},
+	{"marketplace/repos/kuberoot/packages/apps/kuberoot/README.md", "cozystack.html", "kuberoot in Cozystack"},
+	{"marketplace/repos/kuberoot/packages/apps/kubepkg/README.md", "kubepkg.html", "kubepkg in Cozystack"},
+	{"docs/generic-control-plane.md", "generic-control-plane.html", "A control plane without containers"},
+	{"docs/resource-store.md", "resource-store.html", "The resource store"},
 }
 
 type heading struct {
@@ -141,8 +138,7 @@ func build(root, out string) error {
 	}
 	for from, to := range map[string]string{
 		"marketplace/repos/kuberoot/packages/apps/kuberoot/logos/kuberoot.svg": "handbook/logo.svg",
-		"marketplace/site/index.html": "index.html",
-		"docs/voices/ana-juana.yaml":  "lab/ana-juana.yaml",
+		"marketplace/site/index.html":                                          "index.html",
 	} {
 		if err := copyFile(filepath.Join(root, from), filepath.Join(out, to)); err != nil {
 			return err

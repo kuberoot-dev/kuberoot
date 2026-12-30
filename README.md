@@ -6,6 +6,8 @@ kuberoot builds Kubernetes distributions that boot straight on hardware. Each on
 
 The repository builds nine distributions: `edge`, a general-purpose cluster for one to a few nodes; [`slim`](#the-slim-profile), a low-memory riscv64 node for the in-browser trainer; `router`, Kubernetes without containers that runs a network router; `hypervisor`, virtual machines on KVM with their disks replicated between nodes, moved off a node that fails; `ai`, language models served as processes of the nodes behind one OpenAI-compatible endpoint, with new versions rolled out and back by the cluster; `rt`, a real-time controller whose pods get whole CPUs with no timer tick on a fully preemptible kernel; `iot`, a gateway with no containers that reads devices over Modbus and sends on what they say, its changes undone by themselves when they cut a device off; `observability`, a monitoring cluster outside what it watches, which reads servers' BMCs, switches, PDUs and probes of services natively and tells the outside world, by its heartbeats, that it still works; and `workstation`, people's desktops as virtual machines of the cluster, opened from a browser or an RDP client.
 
+**[Install it](INSTALL.md)** in Cozystack, on any Kubernetes with KubeVirt, in a virtual machine or on bare hardware, or [try its code in your browser](https://kuberoot-dev.github.io/kuberoot/lab/) first.
+
 > Status: experimental. The `edge` distribution passes the Kubernetes conformance suite (462 of 462 on a three-node cluster, Kubernetes 1.37.2), but the API of the node and the layout of the state may still change.
 
 ## Background
@@ -582,6 +584,19 @@ On the edge distribution the kubelet evicts pods for disk pressure only when les
 | `latencytests` | the real-time latency the node delivers (rt) |
 | `ptpclocks` | PTP clocks on the node's network interfaces: ptp4l and phc2sys, and how closely they follow the grandmaster (rt) |
 | `fleetenrollments` | makes the node a node of a fleet: it calls the center and keeps the connection open |
+
+## Install in Cozystack
+
+In a [Cozystack](https://cozystack.io) cloud, a kuberoot cluster can be ordered from the dashboard, like a database. The machines boot the distribution's own image and install themselves; an administrator's kubeconfig appears when they are done. With three nodes, a machine that lost its disk is installed and joined again while the cluster keeps answering. The same catalog offers kubepkg for clusters you already have there, this documentation, and five exercises in the browser.
+
+An administrator of Cozystack 1.7.0 or later connects it once:
+
+```bash
+cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.0
+cozypkg add kuberoot.apps
+```
+
+[The installation guide](INSTALL.md#in-cozystack) goes through it step by step, and [marketplace/](marketplace/README.md) says how it works and how to boot an image of your own with it.
 
 ## Installing and upgrading
 

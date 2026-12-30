@@ -4,7 +4,7 @@
 #
 #   sandbox-e2e.sh cluster <distribution> [nodes]   order it, wait, use it
 #   sandbox-e2e.sh rebuild                          erase a node of three and see it rejoin
-#   sandbox-e2e.sh site                             handbook and labs, from _output/site
+#   sandbox-e2e.sh site                             handbook and labs
 #   sandbox-e2e.sh remove <release>...              what this script installed
 #
 # Environment:
@@ -279,6 +279,36 @@ rebuild() {
   nodes_ready 3 || wait_for 300 nodes_ready 3
   inside get nodes
   answers
+}
+
+# site installs the handbook and the labs. Before a release their image is in
+# no registry: with SITE_PARTS=yes the site comes from ConfigMaps instead.
+site() {
+  local work app part parts=0
+  work="$(mktemp -d)"
+  if [ -n "${SITE_PARTS:-}" ]; then
+    say "the site as ConfigMaps"
+    tar -C "${SITE:-${root}/_output/site}" -czf "${work}/site.tar.gz" .
+    mkdir "${work}/parts"
+    split -b 700K -d "${work}/site.tar.gz" "${work}/parts/"
+    for part in "${work}"/parts/*; do
+      # Not apply: its annotation would hold the part a second time.
+      k create configmap "kuberoot-site-$(basename "${part}")" --from-file="part=${part}" --dry-run=client -o yaml |
+        k replace --force -f - >/dev/null
+      parts=$((parts + 1))
+    done
+  fi
+  rm -rf "${work}"
+  for app in handbook lab; do
+    say "kuberoot-${app}"
+    if [ "${parts}" -gt 0 ]; then
+      SITE_PARTS="${parts}" h upgrade --install "kuberoot-${app}-demo" "${apps}/kuberoot-${app}" \
+        --post-renderer "${tools}/site-from-configmaps.py" --wait --timeout 5m | grep STATUS
+    else
+      h upgrade --install "kuberoot-${app}-demo" "${apps}/kuberoot-${app}" --wait --timeout 5m | grep STATUS
+    fi
+    k get --raw "/api/v1/namespaces/${NAMESPACE}/services/kuberoot-${app}-demo:80/proxy/${app}/" | grep '<title>'
+  done
 }
 
 remove() {

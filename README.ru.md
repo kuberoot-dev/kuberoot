@@ -527,6 +527,12 @@ crane copy registry.k8s.io/pause:3.10 registry.internal:5000/registry.k8s.io/pau
 | `ptpclocks` | часы PTP на сетевых интерфейсах ноды: ptp4l и phc2sys и то, насколько точно они следуют за гроссмейстером (rt) |
 | `fleetenrollments` | делает ноду нодой флота: она звонит в центр и держит соединение открытым |
 
+## Установка в Cozystack
+
+<!-- TODO ru: перевод раздела Install in Cozystack -->
+
+[Install in Cozystack](README.md#install-in-cozystack), [INSTALL.md](INSTALL.md)
+
 ## Установка и обновление
 
 Нода загружается с носителя (`mkimage` пишет образ диска с ядром, initramfs и корневой системой). В живой системе `Installation` размечает диск: EFI-раздел с systemd-boot, два корневых слота и раздел состояния. Вместе с системой на диск переезжают идентичность ноды, её членство в кластере и, на control plane, снимок хранилища кластера.

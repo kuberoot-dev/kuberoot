@@ -1,0 +1,55 @@
+name: marketplace
+
+# The Cozystack catalog in marketplace/: charts, entries, handbook, and the
+# labs, each solved rightly and wrongly in a browser.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Actions are pinned by commit; the comment names the release.
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: marketplace/site/go.mod
+          cache: false
+      - name: Checks, and the mistakes they have to notice
+        run: make -C marketplace check vendor
+      - name: The guide installs the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: marketplace/tools/check-install.sh
+      - name: Scripts
+        run: find marketplace -name '*.sh' -print0 | xargs -0 shellcheck -x
+      - name: Handbook generator
+        working-directory: marketplace/site
+        run: |
+          test -z "$(gofmt -l . ../labs)"
+          go vet ./...
+          go test ./...
+      - name: Cozystack's validator
+        run: |
+          marketplace/tools/cozypkg.sh "${RUNNER_TEMP}/bin"
+          make -C marketplace validate COZYPKG="${RUNNER_TEMP}/bin/cozypkg"
+
+  labs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: marketplace/labs/engine/go.mod
+          cache: false
+      - name: Build
+        run: marketplace/labs/build.sh all
+      - name: Test
+        run: marketplace/labs/tests/run.sh

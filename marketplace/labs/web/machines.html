@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three machines, three new disks · kuberoot labs</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="lab.js"></script>
+</head>
+<body data-lab="machines">
+<nav aria-label="Site"><a href="./">All labs</a><a href="../handbook/">Handbook</a></nav>
+<main>
+<h1>Three machines, three new disks</h1>
+<p>A Kubernetes cluster keeps its state in etcd, a database that its control plane nodes hold together. Every node has a copy, and the database works as long as more than half of the nodes answer. With three nodes, one may fail.</p>
+<p>When you order kuberoot on virtual machines, a program called kuberoot-provisioner watches over them. It looks at every machine, installs one whose disk is empty, and brings it into the cluster.</p>
+<p><strong>Goal:</strong> give all three machines of a running cluster a new, empty disk without losing the cluster.</p>
+<ol>
+<li>Replace the disk of one machine. The state is an empty disk now, and the machine runs from its boot media.</li>
+<li>Let minutes pass and read in the log what the provisioner does with it.</li>
+<li>Do the same with the other two. The cluster has to keep answering all the time.</li>
+<li>If the cluster stops answering, look at the log to see why nothing can be repaired, then start over.</li>
+</ol>
+<p>The provisioner's decisions come from the function that it runs in a real cluster. The machines and their etcd are simulated here.</p>
+<h2>Machines</h2>
+<div id="tables" aria-live="polite"></div>
+<div class="row">
+<button type="button" data-op="replace" data-node="0" data-wait disabled>New disk for demo-0</button>
+<button type="button" data-op="replace" data-node="1" data-wait disabled>New disk for demo-1</button>
+<button type="button" data-op="replace" data-node="2" data-wait disabled>New disk for demo-2</button>
+</div>
+<div class="row">
+<button type="button" data-op="minute" data-wait disabled>Wait a minute</button>
+<button type="button" data-op="reset" data-wait disabled>Start over</button>
+</div>
+<h2>Log of the provisioner</h2>
+<p id="problem" class="bad" role="alert"></p>
+<pre id="lines" class="console" tabindex="0"></pre>
+<h2>Check</h2>
+<button type="button" id="check" class="main" data-wait disabled>Check my work</button>
+<p id="verdict" role="status">Loading the lab…</p>
+<p><a href="packages.html">Next: What a package may ask for</a></p>
+</main>
+</body>
+</html>
