@@ -44,6 +44,8 @@ The second command shows the machine: its disks, the systems it can boot and the
 
 On `edge`, `observability` and `ai`, kubepkg installs more. On the others you create the resources of the distribution, such as a `FirewallZone` on the router or a `Device` on iot.
 
+On `hypervisor` and `workstation`, set `replicas: 1` in every `VirtualMachine` and `Workspace`. By default their disks are kept on three nodes, and with one node they would stay `Pending`.
+
 ## What happens to the data
 
 A node keeps its system, the images and the volumes of its pods on one disk. Without a `storageClass` that disk exists as long as the instance of its virtual machine. A reboot from inside keeps it. A restart from Cozystack, an eviction or the failure of the host gives the machine a new, empty one.

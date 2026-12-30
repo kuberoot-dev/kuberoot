@@ -269,7 +269,7 @@ workstation() {
 apiVersion: workstation.kuberoot.dev/v1alpha1
 kind: Workspace
 metadata: { name: anna }
-spec: { owner: anna, cpus: 2, memory: 2Gi, disk: 6Gi }
+spec: { owner: anna, cpus: 2, memory: 2Gi, disk: 6Gi, replicas: 1 }
 YAML
   wait_for 2400 sh -c "kubectl --context '${CONTEXT}' -n '${NAMESPACE}' exec '${CLUSTER}-client' -- kubectl --kubeconfig /admin/admin.svc get workspace anna -o jsonpath='{.status.phase}' | grep -qx Ready"
   inside get workspaces
