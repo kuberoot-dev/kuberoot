@@ -30,7 +30,7 @@ The Secret `kuberoot-<name>-admin-kubeconfig` appears when the cluster is ready.
 For a look from your computer, without a load balancer:
 
 ```bash
-kubectl -n tenant-example get secret kuberoot-demo-admin-kubeconfig -o jsonpath='{.data.admin\.svc}' \
+kubectl -n tenant-example get tenantsecret kuberoot-demo-admin-kubeconfig -o jsonpath='{.data.admin\.svc}' \
   | base64 -d | sed 's#server: .*#server: https://127.0.0.1:6443#' >kuberoot.conf
 kubectl -n tenant-example port-forward deployment/kuberoot-demo-provisioner 6443:6443
 ```

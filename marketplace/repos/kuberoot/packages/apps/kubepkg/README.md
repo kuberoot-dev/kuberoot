@@ -29,7 +29,7 @@ One cluster holds one kubepkg. A second order for the same cluster fails with a 
 Get the command as [the installation guide](../../../../../../INSTALL.md#kubepkg) says, and the kubeconfig of the cluster:
 
 ```bash
-kubectl -n tenant-example get secret kubernetes-apps-admin-kubeconfig -o jsonpath='{.data.super-admin\.conf}' | base64 -d >apps.conf
+kubectl -n tenant-example get tenantsecret kubernetes-apps-admin-kubeconfig -o jsonpath='{.data.super-admin\.conf}' | base64 -d >apps.conf
 export KUBECONFIG=$PWD/apps.conf
 kubepkg search cert-manager
 kubepkg plan cert-manager

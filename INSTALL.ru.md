@@ -20,8 +20,8 @@
 
 ### Что понадобится
 
-- Cozystack 1.7.0 или новее: в этом релизе `cozypkg` научился подключать репозитории.
-- Для подключения каталога — права администратора кластера Cozystack и команда `flux`, которую вызывает `cozypkg`. Как её установить, написано в [документации Flux](https://fluxcd.io/flux/installation/#install-the-flux-cli). Для заказа приложений достаточно доступа к тенанту.
+- Cozystack 1.7.1 или новее: начиная с этого релиза `cozypkg` проверяет подпись репозитория.
+- Для подключения каталога — права администратора кластера Cozystack и команда `flux`, которую вызывает `cozypkg`. Как её установить, написано в [документации Flux](https://fluxcd.io/flux/installation/#install-the-flux-cli). Чтобы заказать приложение, нужен kubeconfig тенанта или роль `super-admin` в нём. Роли `admin` доступны только приложения из состава Cozystack.
 - Для кластера kuberoot — виртуальные машины в Cozystack. Каждая нода запрашивает 1 ГиБ памяти, если не изменить `memoryRequest`, и может занять до 4 ГиБ. Тома нодам не нужны, пока вы не выберете класс хранения: без него их диски лежат на том хосте, где работает машина, и занимают не больше 20 ГиБ на ноду.
 - Для дистрибутивов `hypervisor` и `workstation` — хосты, на которых разрешена вложенная виртуализация.
 - Для kubepkg — кластер, заказанный в том же тенанте как приложение **Kubernetes** из состава Cozystack.
@@ -76,12 +76,19 @@ Available variants:
 Select variant [1]:
 ```
 
-Такой же вопрос `add` может задать о пакетах Cozystack, от которых зависит этот. С манифестом вопросов не будет.
+`cozypkg` 1.8.1 может спросить и о пакетах самой платформы, которые этому каталогу не нужны, например о `cozystack.keycloak`, и по нажатию Enter установит их. Если вы увидели такой вопрос, нажмите Ctrl-C: до последнего ответа ничего не создаётся. С манифестом `Package` вопросов не будет.
 
 Приложения готовы к заказу, когда эта команда показывает пять строк:
 
 ```bash
 kubectl get applicationdefinitions | grep -E 'kuberoot|kubepkg'
+```
+
+После этого API-сервер Cozystack перезапускается, чтобы узнать о новых видах объектов; это занимает до трёх минут. Пока он не закончил, заказ может получить ответ `no matches for kind`. Дождитесь окончания:
+
+```bash
+until kubectl api-resources --api-group=apps.cozystack.io 2>/dev/null | grep kuberoot; do sleep 5; done
+kubectl -n cozy-system rollout status deployment/cozystack-api
 ```
 
 ### Тенанту: заказать кластер
@@ -104,7 +111,7 @@ spec:
 Кластер готов, когда появился его kubeconfig. С одной нодой это занимает одну-две минуты, с тремя — около четырёх, а на загруженном хосте дольше:
 
 ```bash
-kubectl -n tenant-example wait secret/kuberoot-demo-admin-kubeconfig --for=create --timeout=15m
+kubectl -n tenant-example wait tenantsecret/kuberoot-demo-admin-kubeconfig --for=create --timeout=15m
 ```
 
 ### Подключиться к кластеру
@@ -112,10 +119,12 @@ kubectl -n tenant-example wait secret/kuberoot-demo-admin-kubeconfig --for=creat
 Со своего компьютера, через кластер Cozystack:
 
 ```bash
-kubectl -n tenant-example get secret kuberoot-demo-admin-kubeconfig -o jsonpath='{.data.admin\.svc}' \
+kubectl -n tenant-example get tenantsecret kuberoot-demo-admin-kubeconfig -o jsonpath='{.data.admin\.svc}' \
   | base64 -d | sed 's#server: .*#server: https://127.0.0.1:6443#' >kuberoot.conf
 kubectl -n tenant-example port-forward deployment/kuberoot-demo-provisioner 6443:6443
 ```
+
+Чтобы перенаправить порт, здесь и дальше нужны права администратора платформы: ролям тенанта это не разрешено.
 
 В другом терминале:
 

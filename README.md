@@ -589,7 +589,7 @@ On the edge distribution the kubelet evicts pods for disk pressure only when les
 
 In a [Cozystack](https://cozystack.io) cloud, a kuberoot cluster can be ordered from the dashboard, like a database. The machines boot the distribution's own image and install themselves; an administrator's kubeconfig appears when they are done. With three nodes, a machine that lost its disk is installed and joined again while the cluster keeps answering. The same catalog offers kubepkg for clusters you already have there, this documentation, and five exercises in the browser.
 
-An administrator of Cozystack 1.7.0 or later connects it once:
+An administrator of Cozystack 1.7.1 or later connects it once:
 
 ```bash
 cozypkg tap oci://ghcr.io/kuberoot-dev/kuberoot/catalog:v0.1.0
