@@ -214,6 +214,14 @@ kubectl apply -f https://github.com/kubevirt/kubevirt/releases/download/v1.9.0/k
 kubectl -n kubevirt wait kubevirt/kubevirt --for=condition=Available --timeout=15m
 ```
 
+In a cluster made by kind, let its node answer ARP requests for the pods. Without this the virtual machine starts, but no other pod reaches it. For a cluster called `kind`, which is kind's own default:
+
+```bash
+docker exec kind-control-plane sysctl -w net.ipv4.conf.all.proxy_arp=1
+```
+
+A machine uses the address of its pod and looks for the other pods on its own network segment, while kind connects every pod by a link of its own. We have tested this application on kind with this setting. In another cluster whose network routes between pods the hosts may need the same.
+
 After that you need rights in one namespace only:
 
 ```bash
@@ -235,6 +243,8 @@ In another terminal:
 ```bash
 kubectl --kubeconfig kuberoot.conf get nodes
 ```
+
+The API answers first. A node may still say `NotReady` when you look for the first time.
 
 The settings of the application are the values of the chart, for example `--set distribution=router` or `--set nodes=3`. `storageClass` also needs KubeVirt's [Containerized Data Importer](https://github.com/kubevirt/containerized-data-importer), which Cozystack includes. Without KubeVirt, boot kuberoot [in a virtual machine of your own](#on-your-own-computer).
 
@@ -356,7 +366,7 @@ kuberoot-demo-0: ready
 ```
 
 - It stays at `not started`: look at the machine and its pod with `kubectl -n tenant-example get vmi,pods` and `kubectl -n tenant-example get events --sort-by=.lastTimestamp`. A message with `exceeded quota` means that the quota of the namespace is too small for the machine; free some or ask the administrator for more. `didn't have free resources (cpu, memory)` or `Insufficient devices.kubevirt.io/kvm` mean that no host has room, or none has `/dev/kvm`.
-- It stays at `no answer`: on a busy host the first boot has taken us two and a half minutes. After ten minutes delete the machine's instance, `kubectl -n tenant-example delete vmi kuberoot-demo-0`, and it starts again.
+- It stays at `no answer`: on a busy host the first boot has taken us two and a half minutes. After ten minutes delete the machine's instance, `kubectl -n tenant-example delete vmi kuberoot-demo-0`, and it starts again. If it still gets no answer, although `kubectl -n tenant-example logs -l kubevirt.io=virt-launcher -c guest-console-log --tail=-1 | grep eth0` shows the address of the node, the network does not carry traffic from pods to the machine. [On kind](#a-kuberoot-cluster-on-kubevirt) one setting repairs that.
 
 **`kubectl port-forward service/kuberoot-demo` says `invalid service ... Service is defined without a selector`.** Forward to `deployment/kuberoot-demo-provisioner`, as above. It passes connections on to the nodes.
 
