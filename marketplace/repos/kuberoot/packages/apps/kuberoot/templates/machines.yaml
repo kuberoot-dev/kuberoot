@@ -1,0 +1,7 @@
+{{- include "kuberoot.check" . }}
+{{- $d := include "kuberoot.distribution" . | fromYaml }}
+{{- range $i := until (int .Values.nodes) }}
+---
+{{ include "kuberoot.machine" (dict "root" $ "name" (printf "%s-%d" $.Release.Name $i)
+     "image" ($.Values.image | default $d.image) "nested" $d.nested) }}
+{{- end }}

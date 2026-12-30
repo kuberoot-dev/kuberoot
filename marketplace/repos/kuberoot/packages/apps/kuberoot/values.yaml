@@ -1,0 +1,51 @@
+##
+## @section Distribution
+##
+
+## @param {string} distribution=edge - What the nodes run: `edge` for ordinary workloads, `router`, `iot`, `observability`, `ai`, `hypervisor` or `workstation`.
+distribution: edge
+
+## @param {int} nodes=1 - Number of nodes: 1, or 3 for a cluster that survives the loss of one. Only `edge`, `observability` and `ai` run on three. Set it before the first installation.
+nodes: 1
+
+##
+## @section Size of a node
+##
+
+## @param {int} cores=2 - vCPUs of each node.
+cores: 2
+
+## @param {string} memory=4Gi - Memory of each node.
+memory: 4Gi
+
+## @param {string} [memoryRequest] - Memory the host sets aside for a node; empty means all of it. Less lets more nodes fit on a busy host, which may then run out of memory and stop some of them.
+memoryRequest: 1Gi
+
+## @param {string} diskSize=20Gi - Disk of each node.
+diskSize: 20Gi
+
+## @param {string} [storageClass] - StorageClass of a persistent disk, for a single node. Empty means a disk that lasts as long as the virtual machine instance: a reboot from inside keeps it, a restart from the dashboard, an eviction or a failed host erases it. Three nodes rebuild one that lost its disk; a single node starts empty.
+storageClass: ""
+
+##
+## @section Access
+##
+
+## @param {bool} external=false - Publish the Kubernetes API outside Cozystack through a LoadBalancer Service.
+external: false
+
+## @param {string} [host] - Name or IP address by which the API is reached from outside. It goes into the API server's certificate, so set it before the first installation. Empty means the load balancer's address, if external is on.
+host: ""
+
+##
+## @section Advanced
+##
+
+## @param {[]string} args - More kernel arguments for the nodes, such as `kuberoot.pod-cidr=10.50.0.0/16`.
+args: []
+
+## @param {string} [image] - Boot image to use instead of the distribution's own: a containerDisk with media made by kuberoot's mkimage.
+image: ""
+
+## @param {string} provisionerImage - Image of the controller that installs the nodes and joins them.
+provisionerImage: ghcr.io/kuberoot-dev/kuberoot/provisioner:v0.3.0

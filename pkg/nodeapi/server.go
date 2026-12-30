@@ -38,11 +38,12 @@ import (
 	fleetagent "github.com/kuberoot-dev/kuberoot/pkg/fleet"
 	"github.com/kuberoot-dev/kuberoot/pkg/generated/openapi"
 	"github.com/kuberoot-dev/kuberoot/pkg/gpu"
+	"github.com/kuberoot-dev/kuberoot/pkg/pki"
 	"github.com/kuberoot-dev/kuberoot/pkg/supervisor"
 )
 
 // AdminGroup is the client certificate organization that may manage the node.
-const AdminGroup = "kuberoot:node-admins"
+const AdminGroup = pki.NodeAdmins
 
 type Options struct {
 	NodeName   string

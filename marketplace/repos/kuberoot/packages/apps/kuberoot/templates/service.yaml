@@ -1,0 +1,16 @@
+{{- $d := include "kuberoot.distribution" . | fromYaml }}
+# The Kubernetes API, and what else the distribution serves. There is no
+# selector: kuberoot-provisioner writes the endpoints, because a machine with a
+# new disk answers too, with an empty cluster of its own, until it has joined.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "kuberoot.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.external | ternary "LoadBalancer" "ClusterIP" }}
+  ports:
+    - { name: https, port: 6443, targetPort: 6443 }
+    {{- range $name, $port := $d.ports }}
+    - { name: {{ $name }}, port: {{ $port }}, targetPort: {{ $port }} }
+    {{- end }}

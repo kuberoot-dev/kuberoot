@@ -1,0 +1,14 @@
+# The distributions an order can choose, each tried on virtual machines.
+#   image     the boot media, a containerDisk
+#   maxNodes  several nodes need a distribution whose control planes keep the
+#             cluster in etcd
+#   memory    the least a node works with; disk the same
+#   nested    its nodes run virtual machines of their own
+#   ports     what it serves besides the Kubernetes API
+edge: { image: "ghcr.io/kuberoot-dev/kuberoot/edge:v0.3.0", maxNodes: 3, memory: 2Gi, disk: 10Gi }
+router: { image: "ghcr.io/kuberoot-dev/kuberoot/router:v0.3.0", maxNodes: 1, memory: 1Gi, disk: 6Gi }
+iot: { image: "ghcr.io/kuberoot-dev/kuberoot/iot:v0.3.0", maxNodes: 1, memory: 1Gi, disk: 6Gi }
+observability: { image: "ghcr.io/kuberoot-dev/kuberoot/observability:v0.3.0", maxNodes: 3, memory: 4Gi, disk: 20Gi }
+ai: { image: "ghcr.io/kuberoot-dev/kuberoot/ai:v0.3.0", maxNodes: 3, memory: 4Gi, disk: 20Gi, ports: { models: 8000 } }
+hypervisor: { image: "ghcr.io/kuberoot-dev/kuberoot/hypervisor:v0.3.0", maxNodes: 1, memory: 2Gi, disk: 10Gi, nested: true }
+workstation: { image: "ghcr.io/kuberoot-dev/kuberoot/workstation:v0.3.0", maxNodes: 1, memory: 4Gi, disk: 20Gi, nested: true, ports: { desktops: 6080 } }
