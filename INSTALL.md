@@ -278,7 +278,7 @@ The handbook and the labs are [online](https://kuberoot-dev.github.io/kuberoot/)
 On Linux with an x86-64 processor:
 
 ```bash
-VERSION=v0.2.0
+VERSION=v0.3.0
 for f in SHA256SUMS mkimage-linux-amd64 edge-amd64-{VERSION,vmlinuz.efi,initrd.cpio,rootfs.squashfs,systemd-boot.efi}; do
   curl -fLO --no-progress-meter "https://github.com/kuberoot-dev/kuberoot/releases/download/${VERSION}/${f}"
 done
