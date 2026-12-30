@@ -4,6 +4,7 @@
 #
 #   sandbox-e2e.sh cluster <distribution> [nodes]   order it, wait, use it
 #   sandbox-e2e.sh rebuild                          erase a node of three and see it rejoin
+#   sandbox-e2e.sh restart                          restart a node that has a storageClass
 #   sandbox-e2e.sh site                             handbook and labs
 #   sandbox-e2e.sh remove <release>...              what this script installed
 #
@@ -277,6 +278,26 @@ YAML
   k exec "${CLUSTER}-client" -- curl -fsSkL -m 20 -c /tmp/cookies "${url}" | grep -i -m1 '<title>'
 }
 
+# restart gives a single node with a storageClass a new instance, and with it a
+# new address, and looks for what the cluster held before.
+restart() {
+  CLUSTER="${CLUSTER:-kuberoot-edge}"
+  local node="${CLUSTER}-0" uid address start="${SECONDS}"
+  uid="$(k get vmi "${node}" -o jsonpath='{.metadata.uid}')"
+  address="$(k get vmi "${node}" -o jsonpath='{.status.interfaces[0].ipAddress}')"
+  inside create configmap marker --from-literal=kept=yes --dry-run=client -o yaml | inside apply -f -
+  say "a new instance of ${node}, which had ${address}"
+  k delete vmi "${node}" --wait=true >/dev/null
+  wait_for 60 endpoints_are 0
+  wait_for 900 endpoints_are 1
+  [ "$(k get vmi "${node}" -o jsonpath='{.metadata.uid}')" != "${uid}" ]
+  say "it serves again at $(k get vmi "${node}" -o jsonpath='{.status.interfaces[0].ipAddress}'), $((SECONDS - start)) s later"
+  inside get configmap marker -o jsonpath='the marker was kept: {.data.kept}{"\n"}'
+  wait_for 300 nodes_ready 1
+  inside get nodes
+  answers
+}
+
 rebuild() {
   CLUSTER="${CLUSTER:-kuberoot-edge}"
   local node uid start="${SECONDS}"
@@ -339,6 +360,6 @@ remove() {
 }
 
 case "${1:-}" in
-  cluster | rebuild | site | remove) "$@" ;;
-  *) sed -n '2,15s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+  cluster | rebuild | restart | site | remove) "$@" ;;
+  *) sed -n '2,16s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
