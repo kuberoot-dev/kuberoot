@@ -11,7 +11,7 @@
 # (go build -overlay): of pkg/fleet the rollout, of pkg/devices the decoding
 # and the routes, of pkg/router the checks and the ruleset, of pkg/provision
 # the plan. These files are
-# not changed; slim/ adds what else they need.
+# not changed; _slim/ adds what else they need.
 #
 # Environment:
 #   OUT    where the site goes      (default: _output/site)
@@ -37,7 +37,7 @@ for package, files in kept.items():
     for f in (root / "pkg" / package).glob("*.go"):
         if f.name not in files:
             replace[str(f)] = ""  # as if the file did not exist
-    slim = root / "marketplace/labs/slim" / f"{package}.go"
+    slim = root / "marketplace/labs/_slim" / f"{package}.go"
     if slim.exists():
         replace[str(root / "pkg" / package / "zz_labs.go")] = str(slim)
 json.dump({"Replace": replace}, sys.stdout)

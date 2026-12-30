@@ -234,7 +234,7 @@ spec:
   contextSize: 2048
   source:
     url: ${MODEL_URL:-https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf}
-    sha256: ${MODEL_SHA256:?the sum of the model}
+    sha256: ${MODEL_SHA256:-2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d}
 YAML
   wait_for 600 sh -c "kubectl --context '${CONTEXT}' -n '${NAMESPACE}' exec '${CLUSTER}-client' -- curl -fsS -m 5 http://${CLUSTER}:8000/v1/models | grep -q smollm"
   inside get models
