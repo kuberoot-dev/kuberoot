@@ -278,7 +278,7 @@ kubectl -n kuberoot port-forward service/kuberoot-lab 8080:80
 В Linux на процессоре x86-64:
 
 ```bash
-VERSION=v0.2.0
+VERSION=v0.3.0
 for f in SHA256SUMS mkimage-linux-amd64 edge-amd64-{VERSION,vmlinuz.efi,initrd.cpio,rootfs.squashfs,systemd-boot.efi}; do
   curl -fLO --no-progress-meter "https://github.com/kuberoot-dev/kuberoot/releases/download/${VERSION}/${f}"
 done
